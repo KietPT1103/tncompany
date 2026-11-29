@@ -1,4 +1,5 @@
 export type TakeawayShiftReport = {
+  reportFormat?: 'handover'; shiftLabel?: string;
   storeId: string; storeName: string; businessDate: string; shiftId: string; shiftNumber: number;
   isFinalShift: boolean; openedAt: string; closedAt: string; openingCash: number; closingCash: number;
   cashierName: string; note: string;

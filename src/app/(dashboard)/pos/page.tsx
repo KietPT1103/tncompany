@@ -1,3 +1,5 @@
+import { shiftHandoverReportHtml } from '@/features/stores/shiftHandoverReport';
+import { closedShiftHandoverHtml } from '@/features/stores/closedShiftHandover';
 import { getDailyPosStock, type DailyPosStock } from "@/services/posDailyStock";
 import { apiRequest as linkedStockRequest } from "@/lib/api";
 ﻿"use client";
@@ -2446,7 +2448,7 @@ export default function CafePosPage() {
     setIsClosingShift(true);
     try {
       const handoverAmount = getShiftHandoverAmount(closeShiftSummary);
-      const reconciledClosingCash = (activeShift.openingCash || 0) + handoverAmount;
+      const reconciledClosingCash = closeShiftSummary.expectedClosingCash;
       let endOfDayHandover: EndOfDayHandover | null = null;
       let endOfDayTransferNotes: string[] = [];
       if (activeShift.shiftType === "shift_3") {
@@ -2482,7 +2484,7 @@ export default function CafePosPage() {
               0,
               dayVouchers.filter((voucher) => ids.has(voucher.shiftId || ""))
             );
-            totals[shiftType] = getShiftHandoverAmount(summary) - transferOutForShifts(dayVouchers, Array.from(ids));
+            totals[shiftType] = Math.max(0, getShiftHandoverAmount(summary) - transferOutForShifts(dayVouchers, Array.from(ids)));
             return totals;
           },
           { shift_1: 0, shift_2: 0, shift_3: 0 } as Record<
@@ -2548,128 +2550,11 @@ export default function CafePosPage() {
         ? new Date(activeShift.openedAt.seconds * 1000).toLocaleString("vi-VN")
         : new Date().toLocaleString("vi-VN");
       const closedAtText = new Date().toLocaleString("vi-VN");
-      const endOfDaySection = endOfDayHandover
-        ? `<div class="section">
-            <p class="section-title">Kết ngày - Tổng hợp cả ngày</p>
-            <table>
-              <tr><td>Tổng doanh thu</td><td class="right">${formatCurrency(endOfDayHandover.totalSales)} đ</td></tr>
-              <tr><td>Tiền mặt</td><td class="right">${formatCurrency(endOfDayHandover.cashSales)} đ</td></tr>
-              <tr><td>Chuyển khoản</td><td class="right">${formatCurrency(endOfDayHandover.transferSales)} đ</td></tr>
-              <tr><td>Phiếu thu</td><td class="right">+${formatCurrency(endOfDayHandover.incomeVouchers)} đ</td></tr>
-              <tr><td>Phiếu chi</td><td class="right">-${formatCurrency(endOfDayHandover.expenseVouchers)} đ</td></tr>
-              <tr class="total"><td>Tiền phải bàn giao</td><td class="right">${formatCurrency(endOfDayHandover.expectedTotal)} đ</td></tr>
-            </table>
-          </div>
-          <div class="section">
-            <p class="section-title">Tiền thực tế bàn giao 3 ca</p>
-            <table>
-              <tr><td>Ca 1</td><td class="right">${formatCurrency(endOfDayHandover.shifts.shift_1)} đ</td></tr>
-              <tr><td>Ca 2</td><td class="right">${formatCurrency(endOfDayHandover.shifts.shift_2)} đ</td></tr>
-              <tr><td>Ca 3</td><td class="right">${formatCurrency(endOfDayHandover.shifts.shift_3)} đ</td></tr>
-              <tr class="total"><td>Tổng thực tế cả ngày</td><td class="right">${formatCurrency(endOfDayHandover.total)} đ</td></tr>
-            </table>
-            ${endOfDayTransferNotes.map(note => `<p style="font-size:10px">${escapeHtml(note)}</p>`).join("")}
-          </div>`
-        : "";
-
-      const printHtmlContent = `
-        <html lang="vi">
-          <head>
-            <meta charset="UTF-8" />
-            <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-            <title>Phiếu bàn giao ca</title>
-            <style>
-              @page { size: 80mm auto; margin: 4mm; }
-              body { font-family: ${PRINT_FONT_FAMILY}; width: 80mm; margin: 0 auto; padding: 4mm; font-size: 12px; }
-              h2, h3, p { margin: 0; }
-              h2 { text-align: center; font-size: 18px; }
-              .subtitle { margin-top: 2px; text-align: center; }
-              .section { margin-top: 8px; border-top: 1px dashed #777; padding-top: 6px; }
-              .section-title { margin-bottom: 3px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
-              table { width: 100%; border-collapse: collapse; }
-              td { padding: 3px 0; vertical-align: top; }
-              .right { text-align: right; }
-              .total td { border-top: 1px solid #555; padding-top: 5px; font-weight: 700; }
-              .strong td { font-weight: 700; }
-              .line { border-top: 1px dashed #999; margin: 8px 0; }
-              .tail-space { height: ${PRINT_TAIL_SPACE_MM}mm; }
-            </style>
-          </head>
-          <body>
-            <h2>Biên bản bàn giao ca</h2>
-            <p class="subtitle">${storeId.toUpperCase()} - ${getShiftLabel(activeShift.shiftType)}</p>
-
-            <div class="section">
-              <p class="section-title">Thông tin ca</p>
-              <table>
-                <tr><td>Thu ngân</td><td class="right">${escapeHtml(activeShift.cashierName)}</td></tr>
-                <tr><td>Giờ mở ca</td><td class="right">${openedAtText}</td></tr>
-                <tr><td>Giờ đóng ca</td><td class="right">${closedAtText}</td></tr>
-              </table>
-            </div>
-
-            <div class="section">
-              <p class="section-title">Doanh thu trong ca</p>
-              <table>
-              <tr><td>Tiền mặt</td><td class="right">${formatCurrency(
-                closeShiftSummary.cashSales
-              )} đ</td></tr>
-              <tr><td>Chuyển khoản</td><td class="right">${formatCurrency(
-                closeShiftSummary.transferSales
-              )} đ</td></tr>
-              <tr class="total"><td>Tổng doanh thu</td><td class="right">${formatCurrency(
-                closeShiftSummary.totalSales
-              )} đ</td></tr>
-              <tr class="strong"><td>Nước đã bán (ly)</td><td class="right">${formatCurrency(
-                closeShiftDrinkItems
-              )}</td></tr>
-              <tr class="strong"><td>Bánh đã bán (món)</td><td class="right">${formatCurrency(
-                closeShiftBakeryItems
-              )}</td></tr>
-              </table>
-            </div>
-
-            <div class="section">
-              <p class="section-title">Thu / chi trong ca</p>
-              <table>
-              <tr><td>Phiếu thu</td><td class="right">${formatCurrency(
-                closeShiftSummary.incomeVouchers
-              )} đ</td></tr>
-              <tr><td>Phiếu chi</td><td class="right">-${formatCurrency(
-                closeShiftSummary.expenseVouchers
-              )} đ</td></tr>
-              </table>
-            </div>
-
-            <div class="section">
-              <p class="section-title">Bàn giao tiền mặt</p>
-              <table>
-              <tr><td>Tiền đầu ca</td><td class="right">${formatCurrency(
-                activeShift.openingCash || 0
-              )} đ</td></tr>
-              <tr><td>Doanh thu két</td><td class="right">${formatCurrency(
-                reconciledClosingCash
-              )} đ</td></tr>
-              <tr class="strong"><td>Bàn giao thực tế</td><td class="right">${formatCurrency(
-                handoverAmount
-              )} đ</td></tr>
-              <tr><td>Chênh lệch (${diffInfo.label})</td><td class="right">${formatCurrency(
-                diffInfo.amount
-              )} đ</td></tr>
-              </table>
-            </div>
-            ${endOfDaySection}
-            ${
-              finalClosingNote
-                ? `<div class="section"><p class="section-title">Ghi chú</p><p>${escapeHtml(finalClosingNote)}</p></div>`
-                : ""
-            }
-            <div class="line"></div>
-            <p style="text-align:center">Cảm ơn!</p>
-            <div class="tail-space"></div>
-          </body>
-        </html>
-      `;
+      const printHtmlContent = shiftHandoverReportHtml({
+        storeId, shiftLabel: getShiftLabel(activeShift.shiftType), activeShift, openedAtText, closedAtText,
+        closeShiftSummary, closeShiftDrinkItems, closeShiftBakeryItems, reconciledClosingCash,
+        handoverAmount, diffInfo, endOfDayHandover, endOfDayTransferNotes, finalClosingNote,
+      });
 
       printHtml(printHtmlContent);
 
@@ -2716,7 +2601,7 @@ export default function CafePosPage() {
         vouchers = loadedVouchers;
         reportShifts = shiftsByType.flat();
         if (reportShifts.length) {
-          const related = await getAllCashVouchers({ storeId, shiftIds: reportShifts.map(shift => shift.id), includeSourceTransfers: true });
+          const related = await getAllCashVouchers({ storeId, startDate: start, endDate: end, shiftIds: reportShifts.map(shift => shift.id), includeSourceTransfers: true });
           vouchers = Array.from(new Map([...vouchers, ...related].map(v => [v.id, v])).values());
         }
       } else {
@@ -2726,7 +2611,7 @@ export default function CafePosPage() {
         if (shiftIds.length > 0) {
           [bills, vouchers] = await Promise.all([
             getBills({ storeId, shiftIds, includeCancelled: true, limitCount: 2000 }),
-            getAllCashVouchers({ storeId, shiftIds, limitCount: 2000, includeSourceTransfers: true }),
+            getAllCashVouchers({ storeId, startDate: start, endDate: end, shiftIds, limitCount: 2000, includeSourceTransfers: true }),
           ]);
         }
       }
@@ -3343,7 +3228,7 @@ export default function CafePosPage() {
   );
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
   const dailyTillRevenue = dailyReport
-    ? dailyOpeningCash + getShiftHandoverAmount(dailyReport)
+    ? dailyOpeningCash + dailyReport.cashSales + dailyReport.incomeVouchers - dailyReport.expenseVouchers
     : dailyOpeningCash;
   const filteredDailyBills = useMemo(
     () =>
@@ -4920,7 +4805,15 @@ export default function CafePosPage() {
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
           <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl">
             <div className="border-b px-5 py-4">
-              <ClosedShiftHistory key={`${storeId}:${user?.uid}`} storeId={storeId} onPrint={printHtml} />
+              <ClosedShiftHistory key={`${storeId}:${user?.uid}`} storeId={storeId} onPrint={printHtml} onReprint={async report => {
+                if (report.reportFormat !== 'handover') { printHtml(takeawayShiftReportHtml(report)); return; }
+                const bills = await getBillsByShift(report.shiftId, report.storeId);
+                const totals = { drink: 0, bakery: 0 };
+                bills.filter(bill => bill.status !== 'cancelled').forEach(bill => {
+                  (bill.items || []).forEach(item => { totals[getSoldProductKind(item.menuId, item.name || '')] += Number(item.quantity || 0); });
+                });
+                printHtml(closedShiftHandoverHtml(report, totals));
+              }} />
               <h3 className="text-xl font-bold text-slate-900">Mở ca làm việc</h3>
               <p className="mt-1 text-sm text-slate-500">
                 Vui lòng mở ca trước khi thao tác bán hàng.
@@ -5074,8 +4967,7 @@ export default function CafePosPage() {
                     <span>Doanh thu két</span>
                     <span className="font-semibold">
                       {formatCurrency(
-                        (activeShift.openingCash || 0) +
-                          getShiftHandoverAmount(closeShiftSummary)
+                        closeShiftSummary.expectedClosingCash
                       )} đ
                     </span>
                   </div>
@@ -5109,7 +5001,7 @@ export default function CafePosPage() {
 
                 const difference = getCashDifferenceInfo(
                   parseMoney(closingCashInput) -
-                    ((activeShift.openingCash || 0) + getShiftHandoverAmount(closeShiftSummary))
+                    closeShiftSummary.expectedClosingCash
                 );
                 const differenceStyle =
                   difference.label === "Dư"

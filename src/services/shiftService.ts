@@ -9,7 +9,7 @@ export type ShiftOpenInput = { storeId: string; cashierUid: string; cashierName:
 export type ShiftSummary = { cashSales: number; transferSales: number; totalSales: number; completedBills: number; cancelledBills: number; cancelledAmount: number; incomeVouchers: number; expenseVouchers: number; netCashFlow: number; expectedClosingCash: number };
 export function summarizeBillsForShift(bills: Bill[], openingCash: number, vouchers: CashVoucher[] = []): ShiftSummary { const completed=bills.filter(b=>b.status!=="cancelled"),cancelled=bills.filter(b=>b.status==="cancelled");const cashSales=completed.filter(b=>b.paymentMethod!=="transfer").reduce((s,b)=>s+(b.total||0),0);const transferSales=completed.filter(b=>b.paymentMethod==="transfer").reduce((s,b)=>s+(b.total||0),0);const totalSales=completed.reduce((s,b)=>s+(b.total||0),0),cancelledAmount=cancelled.reduce((s,b)=>s+(b.total||0),0);const included=vouchers.filter(v=>!v.isCancelled&&v.includeInCashFlow!==false);const incomeVouchers=included.filter(v=>v.type==="income").reduce((s,v)=>s+(v.amount||0),0);const expenseVouchers=included.filter(v=>v.type==="expense").reduce((s,v)=>s+(v.amount||0),0);return{cashSales,transferSales,totalSales,completedBills:completed.length,cancelledBills:cancelled.length,cancelledAmount,incomeVouchers,expenseVouchers,netCashFlow:totalSales+incomeVouchers-expenseVouchers,expectedClosingCash:openingCash+cashSales+incomeVouchers-expenseVouchers}; }
 export function getShiftHandoverAmount(summary: ShiftSummary): number {
-  return summary.cashSales + summary.incomeVouchers - summary.expenseVouchers;
+  return Math.max(0, summary.cashSales + summary.incomeVouchers - summary.expenseVouchers);
 }
 export async function getOpenShiftByCashier(storeId: string, cashierUid: string) { return (await posRequest<{ item: CashierShift | null }>("shifts", {}, { storeId, cashierUid })).item; }
 export async function getShiftsForReport(options: { storeId: string; startDate: Date; endDate: Date; shiftType: ShiftType }) { return (await posRequest<{ items: CashierShift[] }>("shifts", {}, options)).items; }
@@ -44,7 +44,7 @@ export function getAdjustedShiftHandover(shift: CashierShift, bills: Bill[], vou
   const base = shift.status === "closed" && shift.closingCash !== null && shift.closingCash !== undefined
     ? Number(shift.closingCash) - Number(shift.openingCash || 0)
     : getShiftHandoverAmount(summarizeBillsForShift(bills.filter(b => b.shiftId === shift.id), 0, vouchers.filter(v => v.shiftId === shift.id)));
-  return base - transferOutForShifts(vouchers, [shift.id]);
+  return Math.max(0, base - transferOutForShifts(vouchers, [shift.id]));
 }
 
 /** Include single shifts and legacy unassigned entries without counting related receiver income twice. */

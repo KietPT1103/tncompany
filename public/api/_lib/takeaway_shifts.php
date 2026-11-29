@@ -137,8 +137,8 @@ function takeaway_cycle_totals(PDO $pdo,array $binding): array
         $slots[$n]['worked']=true;
         foreach (['totalSales','cashSales','transferSales','incomeVouchers','expenseVouchers'] as $key) $slots[$n][$key]+=$summary[$key];
         $out=cash_transfers_outgoing($pdo,$binding['store_id'],$row['id']);
-        $slots[$n]['expectedHandover']+=$summary['cashSales']+$summary['incomeVouchers']-$summary['expenseVouchers']-$out;
-        $slots[$n]['actualHandover']+=(float)$current['closing_cash']-(float)$current['opening_cash']-$out;
+        $slots[$n]['expectedHandover']+=max(0.0,$summary['cashSales']+$summary['incomeVouchers']-$summary['expenseVouchers']-$out);
+        $slots[$n]['actualHandover']+=max(0.0,(float)$current['closing_cash']-(float)$current['opening_cash']-$out);
     }
     $result=['shifts'=>array_values($slots)];
     foreach (['totalSales','cashSales','transferSales','incomeVouchers','expenseVouchers','expectedHandover','actualHandover'] as $key) $result[$key]=array_sum(array_column($slots,$key));

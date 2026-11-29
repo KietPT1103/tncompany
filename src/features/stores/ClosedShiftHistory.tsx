@@ -6,7 +6,7 @@ import { takeawayShiftReportHtml, type TakeawayShiftReport } from './takeawayShi
 type HistoryPage = { items: TakeawayShiftReport[]; hasMore: boolean };
 const money = (amount: number) => `${Number(amount || 0).toLocaleString('vi-VN')} đ`;
 
-export default function ClosedShiftHistory({ storeId, onPrint }: { storeId: string; onPrint: (html: string) => void }) {
+export default function ClosedShiftHistory({ storeId, onPrint, onReprint }: { storeId: string; onPrint: (html: string) => void; onReprint?: (report: TakeawayShiftReport) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<TakeawayShiftReport[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -55,7 +55,15 @@ export default function ClosedShiftHistory({ storeId, onPrint }: { storeId: stri
           ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-slate-500">{label}</dt><dd className="break-words font-semibold text-slate-800">{value}</dd></div>)}
         </dl>
         {item.note && <p className="mt-2 break-words text-xs text-slate-500">{item.note}</p>}
-        <button type="button" onClick={() => onPrint(takeawayShiftReportHtml(item))} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white"><Printer className="h-4 w-4" aria-hidden="true" />In lại phiếu kết ca</button>
+        <button type="button" disabled={busy} onClick={async () => {
+          setBusy(true);
+          setError('');
+          try {
+            if (onReprint) await onReprint(item);
+            else onPrint(takeawayShiftReportHtml(item));
+          } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không thể in lại phiếu kết ca.'); }
+          finally { setBusy(false); }
+        }} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white"><Printer className="h-4 w-4" aria-hidden="true" />In lại phiếu kết ca</button>
       </details>)}
       {busy && <p role="status" className="flex items-center gap-2 text-xs text-slate-500"><RefreshCw className="h-4 w-4 animate-spin" />Đang tải ca đã kết…</p>}
       {error && <div role="alert" className="text-xs text-rose-700">{error}<button type="button" onClick={() => setRetry(value => value + 1)} className="ml-2 min-h-10 underline">Thử lại</button></div>}

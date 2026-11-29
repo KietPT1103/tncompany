@@ -32,6 +32,12 @@ $r=revenue_cashflow_calculate($shifts,$bills,$vouchers,$expense,['2026-10-24','2
 cashflow_check(!$r['complete'] && count($r['days'])===2,'Missing day must not be silently dropped');
 echo "Cashflow calculation: PASS\n";
 
+$negative = $shifts;
+$negative[0]['opening_cash'] = 11000000;
+$r = revenue_cashflow_calculate($negative, $bills, [], $empty, ['2026-10-24'], ['cafe']);
+cashflow_check($r['days'][0]['shifts'][0]['handover'] === 0.0, 'Negative shift hands over zero');
+cashflow_check($r['grossHandover'] === 30000000.0, 'Negative shift cannot subtract from other shifts');
+
 // Exercise the actual SQL/report boundary with the same posted example.
 require_once __DIR__ . '/../public/api/_lib/revenue_hub.php';
 require_once __DIR__ . '/../public/api/_lib/outside_expenses.php';

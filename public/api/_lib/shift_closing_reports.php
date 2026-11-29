@@ -22,6 +22,8 @@ function shift_closing_report(PDO $pdo, string $storeId, string $shiftId, array 
         'openingCash' => (float)$shift['opening_cash'], 'closingCash' => (float)$shift['closing_cash'],
         'cashierName' => $shift['cashier_name'], 'note' => $shift['close_note'] ?? '',
         'summary' => takeaway_shift_summary($shift), 'cycle' => null,
+        'reportFormat' => 'handover',
+        'shiftLabel' => $shift['shift_type'] === 'single' ? 'Ca chung' : 'Ca '.$number,
     ];
     if ($shift['shift_type'] === 'shift_3' && !$binding) {
         $nextDay = (new DateTimeImmutable($report['businessDate']))->modify('+1 day')->format('Y-m-d 00:00:00');
@@ -34,9 +36,9 @@ function shift_closing_report(PDO $pdo, string $storeId, string $shiftId, array 
             $summary = takeaway_shift_summary($row);
             foreach (['totalSales','cashSales','transferSales','incomeVouchers','expenseVouchers'] as $key) $totals[$key] += $summary[$key];
             $outgoing = cash_transfers_outgoing($pdo, $storeId, $row['id']);
-            $actual = (float)$row['closing_cash'] - (float)$row['opening_cash'] - $outgoing;
+            $actual = max(0.0, (float)$row['closing_cash'] - (float)$row['opening_cash'] - $outgoing);
             $totals['actualHandover'] += $actual;
-            $totals['expectedHandover'] += $summary['cashSales'] + $summary['incomeVouchers'] - $summary['expenseVouchers'] - $outgoing;
+            $totals['expectedHandover'] += max(0.0, $summary['cashSales'] + $summary['incomeVouchers'] - $summary['expenseVouchers'] - $outgoing);
             $slot = (int)substr($row['shift_type'], 6);
             $slots[$slot]['worked'] = true;
             $slots[$slot]['actualHandover'] += $actual;

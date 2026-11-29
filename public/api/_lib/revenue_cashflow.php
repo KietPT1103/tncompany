@@ -43,7 +43,7 @@ function revenue_cashflow_calculate(array $shifts, array $bills, array $vouchers
         $base = $provisional ? (float)($sales[$id] ?? 0) + (float)($income[$id] ?? 0) - (float)($spend[$id] ?? 0)
             : (float)$shift['closing_cash'] - (float)$shift['opening_cash'];
         $withdrawal = (float)($outgoing[$id] ?? 0);
-        $handover = $base - $withdrawal;
+        $handover = max(0.0, $base - $withdrawal);
         $byDay[$date]['shifts'][] = ['id' => $id, 'storeId' => $shift['store_id'],
             'label' => $labels[$shift['shift_type']] ?? $shift['shift_type'],
             'baseHandover' => $base, 'transferIn' => (float)($incoming[$id] ?? 0), 'transferOut' => $withdrawal,
