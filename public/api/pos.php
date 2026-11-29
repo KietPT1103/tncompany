@@ -1379,10 +1379,21 @@ if (in_array($resource, ['kitchen-jobs','bar-jobs'], true)) {
     if($method==='GET'){
         $view=$prefix==='bar'?trim((string)($_GET['view']??'')):'';
         $where=$view==='board'?"workflow_status<>'collected'":($view==='history'?"workflow_status='collected'":"status='pending'");
+        $params=['store_id'=>trim((string)($_GET['storeId']??''))];
+        // Filter before loading items; keep the print-agent queue independent of the day.
+        if ($prefix==='bar' && in_array($view,['board','history'],true)) {
+            $timezone=new DateTimeZone('Asia/Ho_Chi_Minh');
+            $date=trim((string)($_GET['date']??(new DateTimeImmutable('now',$timezone))->format('Y-m-d')));
+            $day=DateTimeImmutable::createFromFormat('!Y-m-d',$date,$timezone);
+            if (!$day || $day->format('Y-m-d')!==$date) respond_error('Ngày pha chế không hợp lệ',422);
+            $where.=' AND created_at>=:day_start AND created_at<:day_end';
+            $params['day_start']=$day->format('Y-m-d H:i:s');
+            $params['day_end']=$day->modify('+1 day')->format('Y-m-d H:i:s');
+        }
         $order=$view==='history'?'COALESCE(collected_at, workflow_updated_at, created_at) DESC':'created_at';
         $limit=$view==='history'?' LIMIT 100':'';
         $select=$prefix==='bar'?"{$jobTable}.*,COALESCE((SELECT cashier_name FROM bills WHERE bills.id={$jobTable}.bill_id LIMIT 1),'') AS created_by_name":"{$jobTable}.*";
-        $statement=db()->prepare("SELECT {$select} FROM {$jobTable} WHERE store_id=:store_id AND {$where} ORDER BY {$order},id{$limit}");$statement->execute(['store_id'=>trim((string)($_GET['storeId']??''))]);$rows=$statement->fetchAll();$ids=array_map(static fn(array $r):string=>(string)$r['id'],$rows);$items=pos_job_items($itemTable,$ids);pos_polling_response(array_map(static fn(array $row):array=>['id'=>(string)$row['id'],'storeId'=>(string)$row['store_id'],'orderKey'=>(string)$row['table_number'],'tableNumber'=>(string)$row['table_number'],'sourceBillId'=>$row['bill_id']?:'','createdByName'=>(string)($row['created_by_name']??''),'items'=>$items[(string)$row['id']]??[],'status'=>(string)$row['status'],'workflowStatus'=>(string)($row['workflow_status']??'new'),'createdAt'=>pos_timestamp($row['created_at']),'workflowUpdatedAt'=>pos_timestamp($row['workflow_updated_at']??null),'collectedAt'=>pos_timestamp($row['collected_at']??null),'printedAt'=>pos_timestamp($row['printed_at']),'printedByTerminal'=>$row['terminal_name']?:''],$rows));
+        $statement=db()->prepare("SELECT {$select} FROM {$jobTable} WHERE store_id=:store_id AND {$where} ORDER BY {$order},id{$limit}");$statement->execute($params);$rows=$statement->fetchAll();$ids=array_map(static fn(array $r):string=>(string)$r['id'],$rows);$items=pos_job_items($itemTable,$ids);pos_polling_response(array_map(static fn(array $row):array=>['id'=>(string)$row['id'],'storeId'=>(string)$row['store_id'],'orderKey'=>(string)$row['table_number'],'tableNumber'=>(string)$row['table_number'],'sourceBillId'=>$row['bill_id']?:'','createdByName'=>(string)($row['created_by_name']??''),'items'=>$items[(string)$row['id']]??[],'status'=>(string)$row['status'],'workflowStatus'=>(string)($row['workflow_status']??'new'),'createdAt'=>pos_timestamp($row['created_at']),'workflowUpdatedAt'=>pos_timestamp($row['workflow_updated_at']??null),'collectedAt'=>pos_timestamp($row['collected_at']??null),'printedAt'=>pos_timestamp($row['printed_at']),'printedByTerminal'=>$row['terminal_name']?:''],$rows));
     }
     if($method==='POST'){
         $sourceBillId=trim((string)($body['sourceBillId']??''));

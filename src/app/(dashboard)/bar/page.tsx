@@ -139,6 +139,9 @@ export default function BarBoardPage() {
   const [loading, setLoading] = useState(true);
   const [syncError, setSyncError] = useState("");
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
+  const [bulkCompleting, setBulkCompleting] = useState(false);
+  const bulkCompletingRef = useRef(false);
+  const [bulkResult, setBulkResult] = useState("");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyJobs, setHistoryJobs] = useState<BarPrintJob[]>([]);
@@ -492,7 +495,7 @@ export default function BarBoardPage() {
   };
 
   const completeJob = async (job: BarPrintJob) => {
-    if (busyIds.has(job.id)) return;
+    if (bulkCompletingRef.current || busyIds.has(job.id)) return;
     setJobBusy(job.id, true);
     setJobs((items) => items.filter((item) => item.id !== job.id));
     try {
@@ -508,9 +511,43 @@ export default function BarBoardPage() {
     }
   };
 
+  const completeAllJobs = async () => {
+    if (bulkCompletingRef.current || loading || busyIds.size || !activeQueue.length) return;
+    const queue = [...activeQueue];
+    const targetStoreId = storeId;
+    bulkCompletingRef.current = true;
+    setBulkCompleting(true);
+    setBulkResult("");
+    setLastCompleted(null);
+    setBusyIds(new Set(queue.map((job) => job.id)));
+    dispatchDetailJob({ type: "close" });
+    let completed = 0;
+    try {
+      for (const job of queue) {
+        try {
+          await updateBarWorkflowStatus(job.id, "collected", targetStoreId);
+          completed += 1;
+          setJobs((items) => items.filter((item) => item.id !== job.id));
+        } catch (error) {
+          console.error(error);
+        }
+      }
+      const failed = queue.length - completed;
+      setBulkResult(
+        failed
+          ? `Đã duyệt ${completed}/${queue.length} hóa đơn. ${failed} hóa đơn chưa duyệt được, vui lòng thử lại.`
+          : `Đã duyệt toàn bộ ${completed} hóa đơn.`,
+      );
+    } finally {
+      setBusyIds(new Set());
+      setBulkCompleting(false);
+      bulkCompletingRef.current = false;
+    }
+  };
+
   const undoLastCompletion = async () => {
     const job = lastCompleted;
-    if (!job || busyIds.has(job.id)) return;
+    if (!job || bulkCompletingRef.current || busyIds.has(job.id)) return;
     setLastCompleted(null);
     setJobBusy(job.id, true);
     setJobs((items) => getActiveBarQueue([...items, job]));
@@ -582,6 +619,19 @@ export default function BarBoardPage() {
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
+                  onClick={() => void completeAllJobs()}
+                  disabled={loading || bulkCompleting || busyIds.size > 0 || !activeQueue.length}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#064E3B] px-3 text-xs font-bold text-white transition hover:bg-[#176A57] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#064E3B] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+                >
+                  {bulkCompleting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  {bulkCompleting ? "Đang duyệt..." : `Duyệt tất cả (${activeQueue.length})`}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setHistoryOpen(true)}
                   className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#064E3B] focus-visible:ring-offset-2 sm:text-sm"
                 >
@@ -621,6 +671,11 @@ export default function BarBoardPage() {
           </header>
 
           <section className="w-full px-0 pb-3 pt-0 sm:pb-4 md:flex md:h-[calc(100dvh-54px)] md:flex-col md:overflow-hidden md:pb-0">
+            {bulkResult ? (
+              <div role="status" aria-live="polite" className="shrink-0 bg-[#E6F3EE] px-4 py-3 text-sm font-semibold text-[#064E3B]">
+                {bulkResult}
+              </div>
+            ) : null}
             {syncError ? (
               <div className="mb-3 flex shrink-0 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
                 <RefreshCcw className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -635,7 +690,7 @@ export default function BarBoardPage() {
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-sm font-black leading-5 text-slate-950">
-                    Luồng pha chế
+                      Luồng pha chế hôm nay
                   </h2>
                   <p className="text-[11px] font-semibold leading-4 text-slate-600 sm:text-xs">
                     Bill cũ nhất ở bên trái · bill dài tiếp tục ở cột kế bên
@@ -857,7 +912,7 @@ export default function BarBoardPage() {
                       Lịch sử bill khách đã lấy
                     </h2>
                     <p className="mt-1 text-xs font-medium text-slate-500">
-                      100 bill gần nhất · cập nhật trực tiếp
+                      100 bill gần nhất trong hôm nay · cập nhật trực tiếp
                     </p>
                   </div>
                   <button
