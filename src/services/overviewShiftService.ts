@@ -87,8 +87,6 @@ export async function loadOverviewShiftRevenue(options: {
         getCashVouchers({
           storeId: options.storeId,
           shiftId: shift.id,
-          startDate: options.startDate,
-          endDate: options.endDate,
           limitCount: 2000,
         }),
       ]);

@@ -1,4 +1,5 @@
 import { shiftHandoverReportHtml } from '@/features/stores/shiftHandoverReport';
+import { loadDailyReportData } from '@/services/dailyReportService';
 import { closedShiftHandoverHtml } from '@/features/stores/closedShiftHandover';
 import { getDailyPosStock, type DailyPosStock } from "@/services/posDailyStock";
 import { apiRequest as linkedStockRequest } from "@/lib/api";
@@ -2585,38 +2586,11 @@ export default function CafePosPage() {
     setIsLoadingDailyReport(true);
     try {
       const { start, end } = getLocalDayRange(dateValue);
-      let bills: Bill[] = [];
-      let vouchers: CashVoucher[] = [];
-      let reportShifts: CashierShift[] = [];
-      if (shiftType === "all") {
-        const [loadedBills, loadedVouchers, ...shiftsByType] = await Promise.all([
-          getBills({ storeId, startDate: start, endDate: end, includeCancelled: true, limitCount: 2000 }),
-          getAllCashVouchers({ storeId, startDate: start, endDate: end, limitCount: 2000 }),
-          getShiftsForReport({ storeId, startDate: start, endDate: end, shiftType: "shift_1" }),
-          getShiftsForReport({ storeId, startDate: start, endDate: end, shiftType: "shift_2" }),
-          getShiftsForReport({ storeId, startDate: start, endDate: end, shiftType: "shift_3" }),
-          getShiftsForReport({ storeId, startDate: start, endDate: end, shiftType: "single" }),
-        ]);
-        bills = loadedBills;
-        vouchers = loadedVouchers;
-        reportShifts = shiftsByType.flat();
-        if (reportShifts.length) {
-          const related = await getAllCashVouchers({ storeId, startDate: start, endDate: end, shiftIds: reportShifts.map(shift => shift.id), includeSourceTransfers: true });
-          vouchers = Array.from(new Map([...vouchers, ...related].map(v => [v.id, v])).values());
-        }
-      } else {
-        const shifts = await getShiftsForReport({ storeId, startDate: start, endDate: end, shiftType });
-        reportShifts = shifts;
-        const shiftIds = shifts.map((shift) => shift.id);
-        if (shiftIds.length > 0) {
-          [bills, vouchers] = await Promise.all([
-            getBills({ storeId, shiftIds, includeCancelled: true, limitCount: 2000 }),
-            getAllCashVouchers({ storeId, startDate: start, endDate: end, shiftIds, limitCount: 2000, includeSourceTransfers: true }),
-          ]);
-        }
-      }
+      const { bills, vouchers, shifts: reportShifts } = await loadDailyReportData({
+        storeId, startDate: start, endDate: end, shiftType,
+      });
       const reportShiftIds = new Set(reportShifts.map(shift => shift.id));
-      const summary = summarizeBillsForShift(bills, 0, vouchers.filter(v => shiftType === "all" || !v.shiftId || reportShiftIds.has(v.shiftId)));
+      const summary = summarizeBillsForShift(bills, 0, vouchers.filter(v => !v.shiftId || reportShiftIds.has(v.shiftId)));
       setDailyReportBills(bills);
       setDailyReportVouchers(vouchers);
       setDailyReportShifts(reportShifts);
