@@ -6,7 +6,7 @@ paypub_schema();
 $method=$_SERVER['REQUEST_METHOD'] ?? 'GET';
 if($method==='GET') {
     // Only expose stores and periods with an active published snapshot, never employee lists.
-    $q=db()->query('SELECT p.id,p.store_id,s.name AS store_name,pp.snapshot_json,pp.published_at FROM payroll_publications pp JOIN payrolls p ON p.id=pp.payroll_id JOIN stores s ON s.id=p.store_id WHERE pp.published_at IS NOT NULL ORDER BY pp.published_at DESC');
+    $q=db()->query('SELECT p.id,p.store_id,s.name AS store_name,pp.snapshot_json,pp.published_at FROM payroll_publications pp JOIN payrolls p ON p.id COLLATE utf8mb4_unicode_ci=pp.payroll_id COLLATE utf8mb4_unicode_ci JOIN stores s ON s.id COLLATE utf8mb4_unicode_ci=p.store_id COLLATE utf8mb4_unicode_ci WHERE pp.published_at IS NOT NULL ORDER BY pp.published_at DESC');
     $periods=[];$stores=[];
     foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $snapshot=json_decode($row['snapshot_json'],true); if(empty($snapshot['entries'])) continue;
@@ -23,7 +23,7 @@ db()->exec('CREATE TABLE IF NOT EXISTS payroll_lookup_limits (bucket CHAR(64) PR
 $bucket=hash('sha256',($_SERVER['REMOTE_ADDR'] ?? 'unknown')); $now=time();
 db()->prepare('INSERT INTO payroll_lookup_limits(bucket,window_start,attempts) VALUES(?,?,1) ON DUPLICATE KEY UPDATE attempts=IF(window_start<? ,1,attempts+1),window_start=IF(window_start<?,VALUES(window_start),window_start)')->execute([$bucket,$now,$now-60,$now-60]);
 $q=db()->prepare('SELECT attempts FROM payroll_lookup_limits WHERE bucket=?');$q->execute([$bucket]);if((int)$q->fetchColumn()>30) respond_error('Bạn tra cứu quá nhanh. Vui lòng thử lại sau một phút.',429);
-$q=db()->prepare('SELECT pp.snapshot_json,pp.published_at FROM payroll_publications pp JOIN payrolls p ON p.id=pp.payroll_id WHERE pp.payroll_id=? AND p.store_id=? AND pp.published_at IS NOT NULL');
+$q=db()->prepare('SELECT pp.snapshot_json,pp.published_at FROM payroll_publications pp JOIN payrolls p ON p.id COLLATE utf8mb4_unicode_ci=pp.payroll_id COLLATE utf8mb4_unicode_ci WHERE pp.payroll_id=? AND p.store_id=? AND pp.published_at IS NOT NULL');
 $q->execute([(string)($body['periodId'] ?? ''),(string)($body['storeId'] ?? '')]); $row=$q->fetch(PDO::FETCH_ASSOC);
 if($row) {
     $snapshot=json_decode($row['snapshot_json'],true);

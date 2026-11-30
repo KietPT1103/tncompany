@@ -39,7 +39,7 @@ try {
     $body=read_json_body(); $action=$body['action'] ?? '';
     if($action==='save') {
         $config=paypub_config($body['config'] ?? []);
-        $others=db()->prepare('SELECT pp.config_json FROM payroll_publications pp JOIN payrolls p ON p.id=pp.payroll_id WHERE p.store_id<>? AND pp.config_json IS NOT NULL');
+        $others=db()->prepare('SELECT pp.config_json FROM payroll_publications pp JOIN payrolls p ON p.id COLLATE utf8mb4_unicode_ci=pp.payroll_id COLLATE utf8mb4_unicode_ci WHERE p.store_id<>? AND pp.config_json IS NOT NULL');
         $others->execute([$payroll['store_id']]);
         foreach($others->fetchAll(PDO::FETCH_COLUMN) as $json) {
             $other=json_decode($json,true);

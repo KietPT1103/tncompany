@@ -64,7 +64,7 @@ function paypub_schema(): void {
         payroll_id VARCHAR(36) PRIMARY KEY, config_json LONGTEXT NULL, reconciliation_json LONGTEXT NULL,
         fingerprint CHAR(64) NULL, snapshot_json LONGTEXT NULL, published_at DATETIME NULL,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 }
 function paypub_json($value): string { return json_encode($value,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR); }
 function paypub_fingerprint(array $entries,array $config): string { return hash('sha256',paypub_json([$entries,$config])); }
