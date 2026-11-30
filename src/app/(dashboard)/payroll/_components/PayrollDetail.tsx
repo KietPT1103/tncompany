@@ -95,6 +95,7 @@ import AddPayrollEntryDialog from "./AddPayrollEntryDialog";
 import AllowanceDialog from "./AllowanceDialog";
 
 import PayrollSettingsDialog from "./PayrollSettingsDialog";
+import PayrollPublicationPanel from "@/features/payroll-publication/PayrollPublicationPanel";
 
 type VisibleColumns = {
   name: boolean;
@@ -1035,6 +1036,7 @@ export default function PayrollDetail({
   }, []);
 
   const entrySaveQueuesRef = useRef<Record<string, Promise<void>>>({});
+  const entrySaveFailuresRef = useRef(new Set<string>());
   const saveHighlightTimeoutsRef = useRef<Record<string, number>>({});
 
   const [hasLoadedColumnPrefs, setHasLoadedColumnPrefs] = useState(false);
@@ -1467,7 +1469,9 @@ export default function PayrollDetail({
         );
       }
       markEntrySaved(nextEntry.id);
+      entrySaveFailuresRef.current.delete(nextEntry.id);
     } catch (error) {
+      entrySaveFailuresRef.current.add(nextEntry.id);
       console.error(error);
       updateEntryUiMeta(nextEntry.id, {
         hasPendingSave: false,
@@ -2441,6 +2445,11 @@ export default function PayrollDetail({
 
   return (
     <div className="space-y-4">
+      <PayrollPublicationPanel key={payrollId} payrollId={payrollId} storeId={storeId} beforeAction={async () => {
+        await debouncedUpdate.flush();
+        await Promise.all(Object.values(entrySaveQueuesRef.current));
+        if (entrySaveFailuresRef.current.size) throw new Error("Có chỉnh sửa lương chưa lưu thành công. Vui lòng lưu lại trước khi đồng bộ hoặc công bố.");
+      }} />
       <section
         className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
         aria-labelledby="payroll-detail-title"
@@ -2671,8 +2680,8 @@ export default function PayrollDetail({
               </div>
             </div>
 
-            <div className="mt-3 grid min-w-0 gap-2 md:grid-cols-2 xl:grid-cols-[minmax(240px,1.2fr)_minmax(180px,0.9fr)_minmax(200px,0.9fr)]">
-              <div className="relative md:col-span-2 xl:col-span-1">
+            <div className="mt-3 grid min-w-0 gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))]">
+              <div className="relative min-w-0">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   value={searchTerm}

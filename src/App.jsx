@@ -1,4 +1,5 @@
 import React from "react";
+import PayrollLookupPage from "./features/payroll-publication/PayrollLookupPage";
 import RevenuePage from "./features/revenue/RevenuePage";
 import RevenueLinkPage from "./features/revenue/RevenueLinkPage";
 import OutsideExpensesPage from "./features/outside-expenses/OutsideExpensesPage";
@@ -123,6 +124,7 @@ export function App() {
         <Route path="/" element={<LandingApp />} />
         <Route path="/home" element={<Navigate to="/" replace />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/tra-cuu-luong" element={<PayrollLookupPage />} />
         <Route path="/doanh-thu" element={<RevenuePage />} />
         <Route path="/d/:link" element={<RevenueLinkPage />} />
         <Route path="/revenue" element={<LegacyRevenueRedirect />} />
