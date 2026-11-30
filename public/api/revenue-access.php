@@ -11,7 +11,11 @@ try {
     $p = db();
     revenue_access_schema($p);
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-    if ($method === 'GET') respond_ok(['unlocked' => revenue_access_valid($p, revenue_access_request_token())]);
+    if ($method === 'GET') {
+        $token = revenue_access_request_token();
+        $valid = revenue_access_valid($p, $token);
+        respond_ok(['unlocked' => $valid, 'scope' => $valid ? revenue_access_scope($p, $token) : null]);
+    }
     if ($method !== 'POST') respond_error('Method not allowed', 405);
     $body = read_json_body();
     if (array_key_exists('link', $body)) {
@@ -20,7 +24,7 @@ try {
     }
     if (!isset($body['code']) || !is_string($body['code'])) respond_error('Vui lòng nhập mã xem doanh thu.', 422);
     $token = revenue_access_unlock($p, $body['code'], (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
-    respond_ok(['token' => $token]);
+    respond_ok(['token' => $token, 'scope' => revenue_access_scope($p, $token)]);
 } catch (RuntimeException $e) {
     $status = in_array($e->getCode(), [403, 429, 503], true) ? $e->getCode() : 502;
     if ($status === 429) header('Retry-After: 900');

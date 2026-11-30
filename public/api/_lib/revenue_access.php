@@ -8,6 +8,94 @@ function revenue_access_schema(PDO $p): void
     $p->exec('CREATE TABLE IF NOT EXISTS revenue_access_tokens (token_hash VARCHAR(64) PRIMARY KEY, version VARCHAR(32) NOT NULL)');
     $p->exec('CREATE TABLE IF NOT EXISTS revenue_access_attempts (attempt_key VARCHAR(64) PRIMARY KEY, attempts INTEGER NOT NULL, expires_at BIGINT NOT NULL)');
     $p->exec('CREATE TABLE IF NOT EXISTS revenue_access_links (id INTEGER PRIMARY KEY, link_hash VARCHAR(64) NOT NULL, version VARCHAR(32) NOT NULL)');
+    $p->exec('CREATE TABLE IF NOT EXISTS revenue_access_counters (scope_key VARCHAR(191) PRIMARY KEY, source VARCHAR(32) NOT NULL, store_id VARCHAR(128) NOT NULL, code_hash VARCHAR(255) NOT NULL, version VARCHAR(32) NOT NULL)');
+    $p->exec('CREATE TABLE IF NOT EXISTS revenue_access_lock (id INTEGER PRIMARY KEY)');
+    $p->exec($p->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+        ? 'INSERT OR IGNORE INTO revenue_access_lock(id) VALUES(1)'
+        : 'INSERT IGNORE INTO revenue_access_lock(id) VALUES(1)');
+}
+
+/** Serialize code changes so two scopes cannot concurrently claim the same code. */
+function revenue_access_begin_change(PDO $p): void
+{
+    $p->beginTransaction();
+    if ($p->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+        $p->exec('UPDATE revenue_access_lock SET id=id WHERE id=1');
+    } else {
+        $p->query('SELECT id FROM revenue_access_lock WHERE id=1 FOR UPDATE')->fetchColumn();
+    }
+}
+
+function revenue_access_unique_code(PDO $p, string $code, ?string $except = null): void
+{
+    $rows = $p->query("SELECT 'master' AS scope_key, code_hash FROM revenue_access_config UNION ALL SELECT scope_key,code_hash FROM revenue_access_counters")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as $row) {
+        if ($row['scope_key'] !== $except && password_verify($code, $row['code_hash'])) {
+            throw new InvalidArgumentException('Mã đã được dùng cho phạm vi khác. Vui lòng chọn mã khác.');
+        }
+    }
+}
+
+function revenue_access_generate_counter(PDO $p, string $source, string $store, ?string $custom = null): string
+{
+    revenue_access_schema($p);
+    if (!in_array($source, ['tnservice', 'mohomestay'], true) || ($source === 'tnservice' && ($store === '' || $store === 'all')) || strlen($store) > 128) {
+        throw new InvalidArgumentException('Quầy không hợp lệ.');
+    }
+    $key = $source . ':' . $store;
+    $code = $custom === null ? implode('-', str_split(strtoupper(bin2hex(random_bytes(8))), 4)) : trim($custom);
+    if (strlen($code) < 6 || strlen($code) > 64) throw new InvalidArgumentException('Mã cần từ 6 đến 64 ký tự.');
+    $sql = $p->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+        ? 'INSERT INTO revenue_access_counters VALUES(?,?,?,?,?) ON CONFLICT(scope_key) DO UPDATE SET code_hash=excluded.code_hash,version=excluded.version'
+        : 'INSERT INTO revenue_access_counters VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE code_hash=VALUES(code_hash),version=VALUES(version)';
+    try {
+        revenue_access_begin_change($p);
+        revenue_access_unique_code($p, $code, $key);
+        $p->prepare($sql)->execute([$key, $source, $store, password_hash($code, PASSWORD_DEFAULT), bin2hex(random_bytes(16))]);
+        $p->commit();
+    } catch (Throwable $error) {
+        if ($p->inTransaction()) $p->rollBack();
+        throw $error;
+    }
+    return $code;
+}
+
+function revenue_access_revoke_counter(PDO $p, string $source, string $store): void
+{
+    $p->prepare('DELETE FROM revenue_access_counters WHERE scope_key=?')->execute([$source . ':' . $store]);
+}
+
+/** Read validity and scope atomically so rotation can never broaden access. */
+function revenue_access_context(PDO $p, string $token): ?array
+{
+    if (!preg_match('/^[a-f0-9]{64}$/D', $token)) return null;
+    $s = $p->prepare("SELECT c.source,c.store_id FROM revenue_access_tokens t JOIN (
+        SELECT source,store_id,version FROM revenue_access_counters
+        UNION ALL SELECT '' AS source,'' AS store_id,version FROM revenue_access_config WHERE id=1
+        UNION ALL SELECT '' AS source,'' AS store_id,version FROM revenue_access_links WHERE id=1
+    ) c ON c.version=t.version WHERE t.token_hash=?");
+    $s->execute([hash('sha256', $token)]);
+    $context = $s->fetch(PDO::FETCH_ASSOC);
+    return $context ?: null;
+}
+
+/** Null means master access. Invalid or revoked tokens fail closed. */
+function revenue_access_scope(PDO $p, string $token): ?array
+{
+    $context = revenue_access_context($p, $token);
+    if ($context === null) throw new RuntimeException('Vui lòng nhập lại mã xem doanh thu.', 403);
+    return $context['source'] === '' ? null : ['source' => $context['source'], 'store' => $context['store_id']];
+}
+
+function revenue_access_filter(PDO $p, string $token, string $source, string $store): array
+{
+    if (!revenue_access_valid($p, $token)) throw new RuntimeException('Vui lòng nhập lại mã xem doanh thu.', 403);
+    $scope = revenue_access_scope($p, $token);
+    if ($scope === null) return [$source, $store];
+    if ($source !== $scope['source'] || ($store !== 'all' && $store !== $scope['store'])) {
+        throw new RuntimeException('Mã này chỉ được xem doanh thu quầy được chia sẻ.', 403);
+    }
+    return [$scope['source'], $scope['store']];
 }
 
 /** Only the admin generation endpoint calls this. The code is returned once. */
@@ -21,10 +109,11 @@ function revenue_access_generate(PDO $p, ?string $customCode = null): string
     $sql = $p->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
         ? 'INSERT INTO revenue_access_config(id,code_hash,version) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET code_hash=excluded.code_hash,version=excluded.version'
         : 'INSERT INTO revenue_access_config(id,code_hash,version) VALUES(1,?,?) ON DUPLICATE KEY UPDATE code_hash=VALUES(code_hash),version=VALUES(version)';
-    $p->beginTransaction();
     try {
+        revenue_access_begin_change($p);
+        revenue_access_unique_code($p, $code, 'master');
         $p->prepare($sql)->execute([$hash, $version]);
-        $p->exec('DELETE FROM revenue_access_tokens');
+        $p->exec('DELETE FROM revenue_access_tokens WHERE version NOT IN (SELECT version FROM revenue_access_counters)');
         $p->exec('DELETE FROM revenue_access_links');
         $p->commit();
     } catch (Throwable $e) {
@@ -36,22 +125,21 @@ function revenue_access_generate(PDO $p, ?string $customCode = null): string
 
 function revenue_access_valid(PDO $p, string $token): bool
 {
-    if (!preg_match('/^[a-f0-9]{64}$/D', $token)) return false;
-    $s = $p->prepare('SELECT 1 FROM revenue_access_tokens t WHERE t.token_hash=? AND (EXISTS (SELECT 1 FROM revenue_access_config c WHERE c.id=1 AND c.version=t.version) OR EXISTS (SELECT 1 FROM revenue_access_links l WHERE l.id=1 AND l.version=t.version))');
-    $s->execute([hash('sha256', $token)]);
-    return (bool)$s->fetchColumn();
+    return revenue_access_context($p, $token) !== null;
 }
 
 function revenue_access_unlock(PDO $p, string $code, string $client, ?int $now = null): string
 {
     $now = $now ?? time();
-    $config = $p->query('SELECT code_hash,version FROM revenue_access_config WHERE id=1')->fetch(PDO::FETCH_ASSOC);
-    if (!$config) throw new RuntimeException('Chưa có mã xem doanh thu. Liên hệ người quản lý để tạo mã.', 503);
+    $configs = $p->query('SELECT code_hash,version FROM revenue_access_config WHERE id=1 UNION ALL SELECT code_hash,version FROM revenue_access_counters')->fetchAll(PDO::FETCH_ASSOC);
+    if (!$configs) throw new RuntimeException('Chưa có mã xem doanh thu. Liên hệ người quản lý để tạo mã.', 503);
     revenue_access_throttle($p, $client, $now);
-    if (strlen($code) > 64 || !password_verify(trim($code), $config['code_hash'])) {
-        throw new RuntimeException('Mã xem doanh thu không đúng.', 403);
+    foreach ($configs as $config) {
+        if (strlen($code) <= 64 && password_verify(trim($code), $config['code_hash'])) {
+            return revenue_access_issue_token($p, $config['version']);
+        }
     }
-    return revenue_access_issue_token($p, $config['version']);
+    throw new RuntimeException('Mã xem doanh thu không đúng.', 403);
 }
 
 function revenue_access_throttle(PDO $p, string $client, int $now): void

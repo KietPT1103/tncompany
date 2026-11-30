@@ -24,11 +24,19 @@ try {
     revenue_dates($from, $to);
     $providers = revenue_providers();
     if (!isset($providers[$source])) throw new InvalidArgumentException('Hệ thống không hợp lệ.');
-    respond_ok($providers[$source](db(), $from, $to, $_GET['store'] ?? 'all'));
+    [$source, $store] = revenue_access_filter(db(), revenue_access_request_token(), $source, $_GET['store'] ?? 'all');
+    $report = $providers[$source](db(), $from, $to, $store);
+    if (revenue_access_scope(db(), revenue_access_request_token()) !== null && isset($report['stores'])) {
+        $report['stores'] = array_values(array_filter($report['stores'], fn($item) => $item['id'] === $store));
+    }
+    respond_ok($report);
 } catch (InvalidArgumentException $error) {
     respond_error($error->getMessage(), 422);
 } catch (LogicException $error) {
     respond_error($error->getMessage(), 503);
+} catch (RuntimeException $error) {
+    if ($error->getCode() === 403) respond_error($error->getMessage(), 403);
+    respond_error('Chưa tải được dữ liệu. Thử lại sau.', 502);
 } catch (Throwable $error) {
     respond_error('Chưa tải được dữ liệu. Thử lại sau.', 502);
 }

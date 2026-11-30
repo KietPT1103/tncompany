@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { apiRequest } from '@/lib/api';
+import RevenueCounterCodes from './RevenueCounterCodes';
 
 export default function RevenueAccessCode() {
   const [custom, setCustom] = useState('');
@@ -34,8 +35,8 @@ export default function RevenueAccessCode() {
     catch { setMessage('Hãy chọn link bên dưới để sao chép.'); }
   }
   return <section aria-label="Mã xem doanh thu" className="space-y-3 rounded-2xl border bg-white p-4">
-    <h2 className="font-semibold text-slate-900">Mã xem doanh thu</h2>
-    <p className="text-sm text-slate-600">Người có mã có thể vào /doanh-thu mà không cần đăng nhập. Mã mới thay mã cũ; các thiết bị đã mở sẽ cần nhập lại.</p>
+    <h2 className="font-semibold text-slate-900">Mã tổng xem doanh thu</h2>
+    <p className="text-sm text-slate-600">Mã tổng xem được tất cả quầy và MoHomestay, không cần đăng nhập. Đổi mã tổng thu hồi mã tổng và link cũ; mã riêng từng quầy vẫn giữ nguyên.</p>
     <button type="button" disabled={busy} onClick={() => create()} className="min-h-11 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Đang lưu…' : 'Tạo mã xem doanh thu ngẫu nhiên'}</button>
     <form onSubmit={e => { e.preventDefault(); create(custom); }} className="space-y-2">
       <label className="block text-sm text-slate-700">Hoặc tự đặt mã
@@ -53,6 +54,7 @@ export default function RevenueAccessCode() {
         <button type="button" onClick={copyLink} className="min-h-11 rounded-lg border border-emerald-200 bg-white px-3 text-sm font-semibold">Sao chép link</button>
       </div>}
     </div>
+    <RevenueCounterCodes />
     <div aria-live="polite" className="space-y-2">
       {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
       {message && <p className="text-sm text-emerald-800">{message}</p>}

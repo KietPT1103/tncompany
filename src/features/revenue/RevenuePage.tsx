@@ -7,20 +7,20 @@ import { formatDisplayDate } from '@/components/ui/dateRangePickerUtils';
 import { quickRange, validRange } from './filters';
 import { getRevenueSource } from './sources';
 import type { RevenueReport } from './types';
-import RevenueAccessGate, { revenueHeaders } from './RevenueAccessGate';
+import RevenueAccessGate, { revenueHeaders, type RevenueScope } from './RevenueAccessGate';
 
 const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2';
 
 export default function RevenuePage() {
-  return <RevenueAccessGate>{(token, lock) => <RevenueDashboard token={token} onLocked={lock} />}</RevenueAccessGate>;
+  return <RevenueAccessGate>{(token, lock, scope) => <RevenueDashboard key={token} token={token} onLocked={lock} scope={scope} />}</RevenueAccessGate>;
 }
 
-function RevenueDashboard({ token, onLocked }: { token: string; onLocked: () => void }) {
+function RevenueDashboard({ token, onLocked, scope }: { token: string; onLocked: () => void; scope: RevenueScope }) {
   const [params, setParams] = useSearchParams();
   const today = quickRange('today');
-  const source = getRevenueSource(params.get('source'));
+  const source = getRevenueSource(scope?.source ?? params.get('source'));
   const from = params.get('from') || today[0], to = params.get('to') || today[1];
-  const store = params.get('store') || 'all';
+  const store = scope?.store ?? (params.get('store') || 'all');
   const [data, setData] = useState<RevenueReport | null>(null);
   const [stores, setStores] = useState<Array<{ id: string; name: string }>>([]);
   const [busy, setBusy] = useState(false);
@@ -84,10 +84,13 @@ function RevenueDashboard({ token, onLocked }: { token: string; onLocked: () => 
         <button type="button" aria-label="Tải lại" title="Tải lại" onClick={() => setReload(value => value + 1)} disabled={busy || !valid} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 ${focus}`}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin motion-reduce:animate-none' : ''}`} /></button>
       </header>
       <div className="mb-3 space-y-3">
+        <button type="button" onClick={onLocked} className={`min-h-10 text-sm font-semibold text-emerald-800 underline ${focus}`}>Đổi mã xem doanh thu</button>
+        {scope ? <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 font-semibold text-emerald-900">Doanh thu · {source.id === 'mohomestay' ? 'MoHomestay' : stores.find(item => item.id === store)?.name || 'Quầy được chia sẻ'}</p> : <>
         <div className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-slate-200/60 p-1 sm:grid-cols-3" role="group" aria-label="Quầy và hệ thống">
           {[{ id: 'all', name: 'Tất cả quầy' }, ...stores].map(item => <button key={item.id} type="button" aria-pressed={source.id === 'tnservice' && store === item.id} onClick={() => update({ source: 'tnservice', store: item.id })} className={`min-h-11 min-w-0 whitespace-normal break-words rounded-xl px-3 py-2 text-sm font-bold transition ${focus} ${source.id === 'tnservice' && store === item.id ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-500 hover:bg-white/50'}`}>{item.name}</button>)}
           <button type="button" aria-pressed={source.id === 'mohomestay'} onClick={() => update({ source: 'mohomestay' })} className={`min-h-11 min-w-0 whitespace-normal break-words rounded-xl px-3 py-2 text-sm font-bold transition ${focus} ${source.id === 'mohomestay' ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-500 hover:bg-white/50'}`}>MoHomestay</button>
         </div>
+        </>}
         <div className="grid grid-cols-4 gap-1.5">
           {([['today', 'Hôm nay'], ['yesterday', 'Hôm qua'], ['week', '7 ngày'], ['month', 'Tháng này']] as const).map(([id, label]) => {
             const range = quickRange(id);

@@ -42,7 +42,11 @@ globalThis.dailyRequest = async (resource, options, params) => {
     assert.equal(params.shiftIds, 'today');
     assert.equal(params.startDate, undefined, 'Include the selected shift past midnight');
     assert.equal(params.endDate, undefined);
-    return {items: [{id: resource + '-after-midnight', shiftId: 'today'}]};
+    return {items: [
+      {id: resource + '-after-midnight', shiftId: 'today'},
+      {id: resource + '-previous-shift', shiftId: 'yesterday'},
+      {id: resource + '-unassigned'},
+    ]};
   }
   return {items: [
     {id: resource + '-previous-shift', shiftId: 'yesterday'},
@@ -51,9 +55,7 @@ globalThis.dailyRequest = async (resource, options, params) => {
 };
 for (const shiftType of ['all', 'shift_1']) {
   const result = await daily.loadDailyReportData({storeId: 'cafe', startDate, endDate, shiftType});
-  assert.deepEqual(result.bills.map(bill => bill.id), shiftType === 'all'
-    ? ['bills-after-midnight', 'bills-unassigned'] : ['bills-after-midnight']);
-  assert.deepEqual(result.vouchers.map(voucher => voucher.id), shiftType === 'all'
-    ? ['vouchers-after-midnight', 'vouchers-unassigned'] : ['vouchers-after-midnight']);
+  assert.deepEqual(result.bills.map(bill => bill.id), ['bills-after-midnight']);
+  assert.deepEqual(result.vouchers.map(voucher => voucher.id), ['vouchers-after-midnight']);
 }
 console.log('PASS daily report excludes previous-day shifts and includes selected shifts beyond midnight');

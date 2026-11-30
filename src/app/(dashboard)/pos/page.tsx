@@ -97,7 +97,6 @@ import {
   clearLiveOrder,
   getLiveOrders,
   LiveOrderItem,
-  subscribeLiveOrders,
   upsertLiveOrder,
 } from "@/services/liveOrderService";
 import {
@@ -117,7 +116,8 @@ import {
   getSurcharges,
   updateSurcharge,
 } from "@/services/surchargeService";
-import { subscribeStoreEvents } from "@/services/realtimeService";
+import { subscribeRealtimeResource, subscribeStoreEvents } from "@/services/realtimeService";
+import { LiveOrderSyncState } from "@/services/liveOrderSyncState";
 import { hasPermission } from "@/lib/permissions";
 
 const ALL_CATEGORY = "Tất cả";
@@ -479,6 +479,7 @@ export default function CafePosPage() {
   const [kitchenPrintLogs, setKitchenPrintLogs] = useState<string[]>([]);
   const printingKitchenJobsRef = useRef<Set<string>>(new Set());
   const orderSyncTimersRef = useRef<Map<string, number>>(new Map());
+  const orderSyncState = useMemo(() => new LiveOrderSyncState(), [storeId]);
   const menuOrderStorageKey = useMemo(
     () => `pos:menu-order:${storeId || "default"}`,
     [storeId]
@@ -747,7 +748,10 @@ export default function CafePosPage() {
       return;
     }
 
-    const applyOrders = (orders: Awaited<ReturnType<typeof getLiveOrders>>) => {
+    const applyOrders = ({ orders, snapshot }: {
+      orders: Awaited<ReturnType<typeof getLiveOrders>>;
+      snapshot: ReturnType<LiveOrderSyncState['snapshot']>;
+    }) => {
         const next: Record<string, OrderDraft> = {};
         orders.forEach((order) => {
           const orderKey = order.orderKey?.trim();
@@ -770,16 +774,32 @@ export default function CafePosPage() {
           if (Object.keys(mappedItems).length === 0) return;
           next[orderKey] = { items: mappedItems };
         });
-        setOrderDrafts(next);
+        setOrderDrafts(previous => {
+          // Preserve local edits, including local deletions, against old reads.
+          orderSyncState.protectedKeys(snapshot).forEach(key => {
+            if (previous[key]) next[key] = previous[key];
+            else delete next[key];
+          });
+          return next;
+        });
     };
     const handleError = (error: Error) => {
       console.error("Không đồng bộ được đơn realtime", error);
     };
 
-    const unsubscribe = subscribeLiveOrders(storeId, applyOrders, handleError);
+    const unsubscribe = subscribeRealtimeResource({
+      storeId,
+      events: ['live-orders-updated'],
+      loader: async () => {
+        const snapshot = orderSyncState.snapshot();
+        return { orders: await getLiveOrders(storeId), snapshot };
+      },
+      onChange: applyOrders,
+      onError: handleError,
+    });
 
     return () => unsubscribe();
-  }, [storeId]);
+  }, [storeId, orderSyncState]);
 
   useEffect(() => {
     if (!storeId) {
@@ -1337,11 +1357,15 @@ export default function CafePosPage() {
   };
 
   const scheduleOrderDraftSync = (orderKey: string, draft: OrderDraft) => {
+    const revision = orderSyncState.edit(orderKey);
     const existingTimer = orderSyncTimersRef.current.get(orderKey);
     if (existingTimer) window.clearTimeout(existingTimer);
     const timer = window.setTimeout(() => {
       orderSyncTimersRef.current.delete(orderKey);
-      void syncOrderDraft(orderKey, draft).catch((error) => {
+      void orderSyncState.enqueue(orderKey, async () => {
+        await syncOrderDraft(orderKey, draft);
+        orderSyncState.saved(orderKey, revision);
+      }).catch((error) => {
         console.error("Không cập nhật được đơn realtime", error);
       });
     }, 300);
@@ -2164,7 +2188,9 @@ export default function CafePosPage() {
           orderSyncTimersRef.current.delete(activeOrderKey);
         }
         if (storeId) {
-          await clearLiveOrder(storeId, activeOrderKey);
+          const revision = orderSyncState.edit(activeOrderKey);
+          await orderSyncState.enqueue(activeOrderKey, () => clearLiveOrder(storeId, activeOrderKey));
+          orderSyncState.saved(activeOrderKey, revision);
         }
         setOrderDrafts((prev) => {
           const next = { ...prev };

@@ -18,6 +18,15 @@ writeFileSync(router,`<?php require_once ${phpString(root+'/_lib/bootstrap.php')
 const seed=join(directory,'seed.php');
 writeFileSync(seed,`<?php $p=new PDO('sqlite:'.${phpString(database)});$p->exec("CREATE TABLE users(id TEXT,email TEXT,username TEXT,display_name TEXT,role TEXT,store_id TEXT,permissions_json TEXT,is_active INTEGER); CREATE TABLE api_tokens(user_id TEXT,token_hash TEXT,expires_at TEXT);CREATE TABLE user_store_access(user_id TEXT,store_id TEXT);INSERT INTO users VALUES('admin','admin@example.test','admin','Admin','admin',NULL,'[]',1),('user','user@example.test','user','User','user',NULL,'[]',1);");$s=$p->prepare('INSERT INTO api_tokens VALUES(?,?,?)');foreach(['admin','user'] as $id)$s->execute([$id,hash('sha256',$id.'-token'),'2099-01-01 00:00:00']);`);
 const init=spawnSync('php',[seed],{encoding:'utf8'});assert.equal(init.status,0,init.stderr);
+const counterSeed=join(directory,'counters.php');
+writeFileSync(counterSeed,`<?php $p=new PDO('sqlite:'.${phpString(database)});$p->exec("CREATE TABLE stores(id TEXT,name TEXT,show_in_revenue INTEGER); INSERT INTO stores VALUES('cafe','Cafe',1),('other','Other',1);
+CREATE TABLE cashier_shifts(id TEXT,store_id TEXT,shift_type TEXT,opened_at TEXT);
+CREATE TABLE bills(id TEXT,store_id TEXT,shift_id TEXT,total REAL,status TEXT,payment_method TEXT,created_at TEXT);
+INSERT INTO bills VALUES('a','cafe',NULL,100,'completed','cash','2026-11-04 08:00:00'),('b','other',NULL,999,'completed','cash','2026-11-04 08:00:00');
+CREATE TABLE categories(id TEXT,name TEXT,counts_as_cup INTEGER); CREATE TABLE products(store_id TEXT,product_code TEXT,category_id TEXT);
+CREATE TABLE bill_items(bill_id TEXT,menu_id TEXT,quantity REAL,counts_as_cup INTEGER);
+CREATE TABLE cash_vouchers(id TEXT,store_id TEXT,shift_id TEXT,voucher_type TEXT,amount REAL,include_in_cash_flow INTEGER,cancelled_at TEXT,happened_at TEXT);");`);
+const counterInit=spawnSync('php',[counterSeed],{encoding:'utf8'});assert.equal(counterInit.status,0,counterInit.stderr);
 const assignmentSeed=join(directory,'assignments.php');
 writeFileSync(assignmentSeed,`<?php require ${phpString(root+'/_lib/takeaway_assignments.php')};takeaway_assignments_ensure_schema(new PDO('sqlite:'.${phpString(database)}));`);
 const assignmentInit=spawnSync('php',[assignmentSeed],{encoding:'utf8'});assert.equal(assignmentInit.status,0,assignmentInit.stderr);
@@ -59,5 +68,22 @@ try{
  assert.equal((await request('/revenue-access.php',undefined,{link})).status,403,'Old link revoked');
  assert.equal((await request('/revenue-access.php',opened.data.token)).data.unlocked,false,'Old link session revoked');
  assert.equal((await request('/revenue-access.php',codeSession.data.token)).data.unlocked,true,'Code session survives link rotation');
+ const scopes=await request('/revenue-access-code.php','admin-token');assert.equal(scopes.status,200);assert.equal(scopes.data.scopes.length,3);
+ const scoped=await request('/revenue-access-code.php','admin-token',{scope:{source:'tnservice',store:'cafe'}});assert.equal(scoped.status,200,JSON.stringify(scoped));
+ const counterSession=await request('/revenue-access.php',undefined,{code:scoped.data.code});assert.equal(counterSession.status,200);
+ assert.deepEqual(counterSession.data.scope,{source:'tnservice',store:'cafe'});
+ const counterToken=counterSession.data.token;
+ assert.deepEqual((await request('/revenue-access.php',counterToken)).data.scope,counterSession.data.scope);
+ const reportPath='/revenue-hub.php?source=tnservice&from=2026-11-04&to=2026-11-04';
+ const restricted=await request(reportPath+'&store=all',counterToken);assert.equal(restricted.status,200,JSON.stringify(restricted));
+ assert.equal(restricted.data.totals.revenue,100,'All cannot expose other counter revenue');
+ assert.deepEqual(restricted.data.stores,[{id:'cafe',name:'Cafe'}],'Other counter metadata is omitted');
+ assert.equal((await request(reportPath+'&store=other',counterToken)).status,403,'Forged counter filter is denied');
+ assert.equal((await request(reportPath.replace('tnservice','mohomestay'),counterToken)).status,403,'Forged source is denied');
+ assert.equal((await request('/revenue-access-code.php','admin-token',{scope:{source:'tnservice',store:'missing'}})).status,422);
+ assert.equal((await request('/revenue-access-code.php',counterToken,{scope:{source:'tnservice',store:'cafe'}})).status,401);
+ assert.equal((await request('/revenue-access-code.php','admin-token',{scope:{source:'tnservice',store:'cafe'},action:'revoke'})).status,200);
+ assert.equal((await request(reportPath,counterToken)).status,403,'Revocation immediately locks report requests');
+ assert.equal((await request('/revenue-access.php',codeSession.data.token)).data.unlocked,true,'Master session survives counter revocation');
  console.log('Revenue access HTTP: PASS');
 }finally{server.kill();await new Promise(r=>server.exitCode!==null?r():server.once('exit',r));const target=resolve(directory);assert.ok(target.startsWith(resolve(tmpdir())+'\\')||target.startsWith(resolve(tmpdir())+'/'));rmSync(target,{recursive:true,force:true});}

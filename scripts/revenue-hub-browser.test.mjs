@@ -22,14 +22,17 @@ const metrics={revenue:1234567,cash:1000000,transfer:234567,cups:150,bakery:42,e
 const mo={room:4000000,retail:200000,surcharge:121000,collected:4321000,cash:1000000,transfer:3321000,expense:200000,other:0,bookings:8};
 window.testAuth={user:null,loading:false};
 localStorage.removeItem('tn_revenue_access_token');
-let accessValid=true,accessHang=false,generated=0;const revenueToken='a'.repeat(64);
+let accessValid=true,accessHang=false,generated=0,scopedAccess=false;const revenueToken='a'.repeat(64);
 let requests=[],fail=false,delay=30;
 window.fetch=async(url,options)=>{
- if(String(url).includes('revenue-access-code.php')){generated++;const body=JSON.parse(options.body);return new Response(JSON.stringify({ok:true,data:{code:body.code||'ABCD-1234-5678-90EF'}}));}
+ if(String(url).includes('revenue-access-code.php')){
+  if(!options.method||options.method==='GET')return new Response(JSON.stringify({ok:true,data:{scopes:[{source:'tnservice',store:'cafe',name:'Cafe',active:true},{source:'tnservice',store:'other',name:'Other',active:false}]}}));
+  generated++;const body=JSON.parse(options.body);return new Response(JSON.stringify({ok:true,data:body.action==='revoke'?{revoked:true}:{code:body.code||'ABCD-1234-5678-90EF'}}));
+ }
  if(String(url).includes('revenue-access.php')){
   if(accessHang)await new Promise(r=>setTimeout(r,30000));
   if(options.method==='POST'){const ok=JSON.parse(options.body).code==='Open-123';return new Response(JSON.stringify({ok,data:{token:revenueToken},error:ok?undefined:'Mã xem doanh thu không đúng.'}),{status:ok?200:403});}
-  return new Response(JSON.stringify({ok:true,data:{unlocked:accessValid&&new Headers(options.headers).get('Authorization')==='Bearer '+revenueToken}}));
+  return new Response(JSON.stringify({ok:true,data:{unlocked:accessValid&&new Headers(options.headers).get('Authorization')==='Bearer '+revenueToken,scope:scopedAccess?{source:'tnservice',store:'cafe'}:null}}));
  }
  if(!accessValid||new Headers(options.headers).get('Authorization')!=='Bearer '+revenueToken)return new Response(JSON.stringify({ok:false,error:'Vui lòng nhập mã xem doanh thu.',meta:{code:'REVENUE_LOCKED'}}),{status:403});
  const q=new URL(String(url),'http://test').searchParams;requests.push(q);const source=q.get('source');const from=q.get('from'),to=q.get('to');
@@ -61,7 +64,7 @@ const btn=t=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim
  check('formula is above outside expense list',Boolean(cf.querySelector('dl').compareDocumentPosition(costs)&Node.DOCUMENT_POSITION_FOLLOWING));
  costs.querySelector('summary').click();await wait();check('expanded expense shows name and amount',costs.open&&costs.textContent.includes('Chi quảng cáo')&&costs.textContent.includes('15.000.000'));costs.querySelector('summary').click();await wait();
  check('no mobile overflow',document.documentElement.scrollWidth<=innerWidth);
- check('default counter is cafe',requests[0].get('store')==='cafe'&&btn('Cà phê').getAttribute('aria-pressed')==='true');
+ check('master defaults to all counters',requests[0].get('store')==='all'&&btn('Tất cả quầy').getAttribute('aria-pressed')==='true');
  check('counter dropdown is removed',!document.querySelector('select[aria-label="Quầy"]'));
  const counterBar=document.querySelector('[aria-label="Quầy và hệ thống"]');
  check('all counters fit without horizontal scrolling',counterBar.scrollWidth<=counterBar.clientWidth);
@@ -99,10 +102,21 @@ const btn=t=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim
  check('stalled access check offers retry',!!document.querySelector('[role="alert"]')&&!!btn('Thử lại'));accessHang=false;btn('Thử lại').click();await wait(350);
  check('remembered token opens without login or code prompt',!!document.querySelector('section[aria-label="Dòng tiền thực tế"]')&&!document.querySelector('input[type="password"]'));root2.unmount();
  localStorage.removeItem('tn_revenue_access_token');const root3=createRoot(document.getElementById('root'));root3.render(<MemoryRouter><RevenuePage/></MemoryRouter>);await wait(150);check('clearing browser storage requires code again',!!document.querySelector('input[type="password"]'));root3.unmount();
+ scopedAccess=true;localStorage.setItem('tn_revenue_access_token',revenueToken);
+ const scopedRoot=createRoot(document.getElementById('root'));scopedRoot.render(<MemoryRouter initialEntries={['/doanh-thu?source=mohomestay&store=other']}><RevenuePage/></MemoryRouter>);await wait(300);
+ check('counter code overrides forged URL filters',requests.at(-1).get('source')==='tnservice'&&requests.at(-1).get('store')==='cafe');
+ check('counter code hides all other source buttons',!btn('MoHomestay')&&![...document.querySelectorAll('button')].some(b=>b.textContent.trim().startsWith('Tất cả')));
+ check('counter name is visible',document.getElementById('root').textContent.includes('Cà phê'));
+ btn('7 ngày').click();await wait(200);check('counter remains locked when changing date',requests.at(-1).get('store')==='cafe');
+ btn('Đổi mã xem doanh thu').click();await wait(100);check('visitor can change shared code',!!document.querySelector('input[type="password"]')&&!localStorage.getItem('tn_revenue_access_token'));
+ scopedRoot.unmount();scopedAccess=false;
  const root4=createRoot(document.getElementById('root'));root4.render(<RevenueAccessCode/>);await wait(150);
  btn('Tạo mã xem doanh thu ngẫu nhiên').click();await wait(150);check('admin generates a code',generated===1&&document.querySelector('code')?.textContent==='ABCD-1234-5678-90EF');
  fill(document.querySelector('input'),'My-Own-123');btn('Lưu mã tự nhập').click();await wait(150);check('admin saves own code',generated===2&&document.querySelector('code')?.textContent==='My-Own-123');
  check('code controls fit mobile width',document.documentElement.scrollWidth<=innerWidth);
+ btn('Quản lý mã từng quầy').click();await wait(150);check('admin selects a counter',document.querySelector('select')?.value==='tnservice:cafe');
+ btn('Tạo mã ngẫu nhiên cho quầy').click();await wait(150);check('admin generates scoped code',generated===3&&document.querySelector('section[aria-label="Mã riêng từng quầy"] code')?.textContent==='ABCD-1234-5678-90EF');
+ btn('Thu hồi mã quầy').click();await wait(150);check('admin revokes selected counter',generated===4&&btn('Thu hồi mã quầy').disabled&&!document.querySelector('section[aria-label="Mã riêng từng quầy"] code'));
  const pre=document.createElement('pre');pre.id='test-result';pre.textContent=JSON.stringify(checks);document.body.append(pre);
 })().catch(e=>{const p=document.createElement('pre');p.id='test-result';p.textContent=JSON.stringify([['exception '+e.stack,false]]);document.body.append(p)});
 `;

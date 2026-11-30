@@ -8,8 +8,9 @@ const readToken = () => { try { return localStorage.getItem(storageKey) || ''; }
 const remember = (token: string) => { try { if (token) localStorage.setItem(storageKey, token); else localStorage.removeItem(storageKey); } catch { /* Still allow this visit when browser storage is unavailable. */ } };
 export const rememberRevenueToken = remember;
 export const revenueHeaders = (token: string) => ({ Authorization: `Bearer ${token}` });
+export type RevenueScope = { source: string; store: string } | null;
 
-export default function RevenueAccessGate({ children }: { children: (token: string, lock: () => void) => ReactNode }) {
+export default function RevenueAccessGate({ children }: { children: (token: string, lock: () => void, scope: RevenueScope) => ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const initialToken = () => {
@@ -19,6 +20,7 @@ export default function RevenueAccessGate({ children }: { children: (token: stri
   const [token, setToken] = useState(initialToken);
   const [state, setState] = useState<'checking' | 'locked' | 'open'>(() => initialToken() ? 'checking' : 'locked');
   const [code, setCode] = useState('');
+  const [scope, setScope] = useState<RevenueScope>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -38,10 +40,10 @@ export default function RevenueAccessGate({ children }: { children: (token: stri
       controller.abort();
       setError('Kiểm tra quá lâu. Vui lòng thử lại.');
     }, 14000);
-    apiRequest<{ unlocked: boolean }>('/revenue-access.php', { headers: revenueHeaders(token), signal: controller.signal }, false)
+    apiRequest<{ unlocked: boolean; scope?: RevenueScope }>('/revenue-access.php', { headers: revenueHeaders(token), signal: controller.signal }, false)
       .then(result => {
         if (controller.signal.aborted) return;
-        if (result.unlocked) setState('open'); else lock();
+        if (result.unlocked) { setScope(result.scope ?? null); setState('open'); } else lock();
       })
       .catch(e => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Chưa kiểm tra được mã.'); })
       .finally(() => window.clearTimeout(timer));
@@ -50,12 +52,12 @@ export default function RevenueAccessGate({ children }: { children: (token: stri
   async function unlock(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      const result = await apiRequest<{ token: string }>('/revenue-access.php', { method: 'POST', body: JSON.stringify({ code }) }, false);
-      remember(result.token); setToken(result.token); setCode(''); setState('open');
+      const result = await apiRequest<{ token: string; scope?: RevenueScope }>('/revenue-access.php', { method: 'POST', body: JSON.stringify({ code }) }, false);
+      remember(result.token); setToken(result.token); setScope(result.scope ?? null); setCode(''); setState('open');
     } catch (e) { setError(e instanceof Error ? e.message : 'Chưa mở được trang.'); }
     finally { setBusy(false); }
   }
-  if (state === 'open') return <>{children(token, lock)}</>;
+  if (state === 'open') return <>{children(token, lock, scope)}</>;
   return <main className="flex min-h-screen items-center justify-center bg-[#f4f6f5] p-4">
     <section className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <LockKeyhole className="mb-4 h-7 w-7 text-emerald-700" aria-hidden="true" />
