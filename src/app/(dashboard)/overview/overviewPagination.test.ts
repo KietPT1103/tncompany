@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { collectAllBillPages } from "../../../services/billPagination.ts";
 import { buildOverviewSnapshot, type OverviewBill } from "./overviewData.ts";
 
 test("dashboard loads all bill pages instead of a capped list", () => {
-  const page = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
-  assert.match(page, /getAllBills\(\{/);
-  assert.doesNotMatch(page, /getBills\(\{/);
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL('../../../../scripts/overview-business-day.test.mjs', import.meta.url))], {
+    cwd: fileURLToPath(new URL('../../../../', import.meta.url)),
+    encoding: 'utf8', windowsHide: true, env: { ...process.env, TZ: 'Asia/Ho_Chi_Minh' },
+  });
+  assert.equal(run.status, 0, run.stderr || run.stdout);
 });
 
 test("September overview includes early days beyond the 2000 most recent bills", async () => {

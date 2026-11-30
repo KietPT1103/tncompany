@@ -1,0 +1,25 @@
+import { getAllBills } from './billService';
+import { getAllCashVouchers } from './cashVoucherService';
+import { loadDailyReportData } from './dailyReportService';
+
+/** Fetch entire business-day shifts, retaining calendar fallback only for legacy unassigned rows. */
+export async function loadOverviewReportData(options: { storeId: string; startDate: Date; endDate: Date }) {
+  const [shiftData, calendarBills, calendarVouchers] = await Promise.all([
+    loadDailyReportData({ ...options, shiftType: 'all' }),
+    getAllBills({ ...options, includeCancelled: true }),
+    getAllCashVouchers(options),
+  ]);
+  const businessDates = new Map<string, string>();
+  shiftData.shifts.forEach(shift => {
+    const opened = shift.openedAt?.seconds ? new Date(shift.openedAt.seconds * 1000) : null;
+    const day = shift.businessDate || (opened
+      ? `${opened.getFullYear()}-${String(opened.getMonth() + 1).padStart(2, '0')}-${String(opened.getDate()).padStart(2, '0')}`
+      : null);
+    if (day) businessDates.set(shift.id, day);
+  });
+  return {
+    bills: Array.from(new Map([...calendarBills.filter(bill => !bill.shiftId), ...shiftData.bills].map(bill => [bill.id, bill])).values()),
+    vouchers: Array.from(new Map([...calendarVouchers.filter(voucher => !voucher.shiftId), ...shiftData.vouchers].map(voucher => [voucher.id, voucher])).values()),
+    businessDates,
+  };
+}

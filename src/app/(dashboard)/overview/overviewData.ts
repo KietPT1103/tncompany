@@ -1,5 +1,6 @@
 export type OverviewBill = {
   id: string;
+  shiftId?: string;
   total: number;
   status?: "completed" | "cancelled";
   createdAt?: { seconds: number };
@@ -17,6 +18,7 @@ export type OverviewBill = {
 };
 
 export type OverviewVoucher = {
+  shiftId?: string;
   type: "income" | "expense";
   amount: number;
   isCancelled?: boolean;
@@ -99,6 +101,12 @@ const toVoucherDate = (voucher: OverviewVoucher) => {
 const isWithinRange = (date: Date, startDate: Date, endDate: Date) =>
   date.getTime() >= startDate.getTime() && date.getTime() <= endDate.getTime();
 
+const reportDate = (shiftId: string | undefined, calendarDate: Date | null, businessDates?: ReadonlyMap<string, string>) => {
+  if (!businessDates || !shiftId) return calendarDate;
+  const day = businessDates.get(shiftId);
+  return day ? new Date(`${day}T12:00:00`) : null;
+};
+
 const startOfDay = (value: Date) => {
   const date = new Date(value);
   date.setHours(0, 0, 0, 0);
@@ -115,9 +123,10 @@ export function calculateOverviewVoucherTotals(
   vouchers: OverviewVoucher[],
   startDate: Date,
   endDate: Date,
+  businessDates?: ReadonlyMap<string, string>,
 ): OverviewVoucherTotals {
   return vouchers.filter((voucher) => {
-    const date = toVoucherDate(voucher);
+    const date = reportDate(voucher.shiftId, toVoucherDate(voucher), businessDates);
     return !voucher.isCancelled && voucher.includeInCashFlow !== false && date ? isWithinRange(date, startDate, endDate) : false;
   }).reduce<OverviewVoucherTotals>((totals, voucher) => {
     totals[voucher.type] += Number(voucher.amount || 0);
@@ -242,6 +251,7 @@ export function buildOverviewSnapshot(
   endDate: Date,
   bakeryProductCodes: ReadonlySet<string> = new Set(),
   cupProductCodes: ReadonlySet<string> = new Set(),
+  businessDates?: ReadonlyMap<string, string>,
 ): OverviewSnapshot {
   const points = new Map<string, SalesPoint>();
   const cursor = new Date(startDate);
@@ -277,7 +287,7 @@ export function buildOverviewSnapshot(
   }
 
   const scopedBills = bills.filter((bill) => {
-    const date = toBillDate(bill);
+    const date = reportDate(bill.shiftId, toBillDate(bill), businessDates);
     return date ? isWithinRange(date, startDate, endDate) : false;
   });
   const completedBills = scopedBills.filter((bill) => bill.status !== "cancelled");
@@ -300,14 +310,17 @@ export function buildOverviewSnapshot(
     customerCount += billCustomerCount;
 
     const date = toBillDate(bill);
-    if (date) {
-      const point = points.get(toDateKey(date));
+    const day = reportDate(bill.shiftId, date, businessDates);
+    if (day) {
+      const point = points.get(toDateKey(day));
       if (point) {
         point.revenue += Number(bill.total || 0);
         point.orders += 1;
         point.customers += billCustomerCount;
       }
 
+    }
+    if (date) {
       const hourKey = String(date.getHours()).padStart(2, "0");
       const hourlyPoint = hourlyPoints.get(hourKey);
       if (hourlyPoint) {

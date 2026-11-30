@@ -4,8 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarDays, Download, RefreshCw, Store } from "lucide-react";
 import { SelectBox, type SelectBoxOption } from "@/components/ui/SelectBox";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
-import { getAllBills } from "@/services/billService";
-import { getCashVouchers } from "@/services/cashVoucherService";
+import { loadOverviewReportData } from "@/services/overviewReportService";
 import { getAllProducts, type Product } from "@/services/products";
 import { getCategories, type Category } from "@/services/categoryService";
 import { useStore } from "@/context/StoreContext";
@@ -137,6 +136,7 @@ export default function OverviewPage() {
   const [weeklyQuantityError, setWeeklyQuantityError] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
+  const [overviewReload, setOverviewReload] = useState(0);
 
   const exportRange = async () => {
     if (!storeId || exporting) return;
@@ -174,22 +174,11 @@ export default function OverviewPage() {
   }, [storeId]);
 
   const loadOverview = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const [bills, vouchers, products, categories] = await Promise.all([
-        getAllBills({
+      const [report, products, categories] = await Promise.all([
+        loadOverviewReportData({
           storeId,
           startDate: ranges.previousStartDate,
           endDate: ranges.endDate,
-          includeCancelled: true,
-        }),
-        getCashVouchers({
-          storeId,
-          startDate: ranges.startDate,
-          endDate: ranges.endDate,
-          limitCount: 5000,
         }),
         getAllProducts(storeId).catch(() => [] as Product[]),
         getCategories(storeId).catch(() => [] as Category[]),
@@ -197,38 +186,55 @@ export default function OverviewPage() {
       const bakeryProductCodes = getBakeryProductCodes(products, categories);
       const nextCupProductCodes = getCupProductCodes(products, categories);
       const nextConfiguredBakeryProductCodes = getConfiguredBakeryProductCodes(products, categories);
-      setCupProductCodes(nextCupProductCodes);
-      setBakeryProductCodes(nextConfiguredBakeryProductCodes);
-
-      setSnapshot(buildOverviewSnapshot(
+      const { bills, vouchers, businessDates } = report;
+      return {
+        cupProductCodes: nextCupProductCodes,
+        bakeryProductCodes: nextConfiguredBakeryProductCodes,
+        snapshot: buildOverviewSnapshot(
         bills,
         ranges.startDate,
         ranges.endDate,
         bakeryProductCodes,
         nextCupProductCodes,
-      ));
-      setPreviousSnapshot(
-        buildOverviewSnapshot(
+        businessDates,
+      ),
+        previousSnapshot: buildOverviewSnapshot(
           bills,
           ranges.previousStartDate,
           ranges.previousEndDate,
           bakeryProductCodes,
           nextCupProductCodes,
+          businessDates,
         ),
-      );
-      setVoucherTotals(calculateOverviewVoucherTotals(vouchers, ranges.startDate, ranges.endDate));
-      setLastUpdatedAt(new Date());
-    } catch (requestError) {
-      console.error(requestError);
-      setError("Không thể tải dữ liệu tổng quan. Hãy kiểm tra kết nối và thử lại.");
-    } finally {
-      setLoading(false);
-    }
+        voucherTotals: calculateOverviewVoucherTotals(vouchers, ranges.startDate, ranges.endDate, businessDates),
+      };
   }, [ranges, storeId]);
 
   useEffect(() => {
-    void loadOverview();
-  }, [loadOverview]);
+    if (!storeId) return;
+    setLoading(true);
+    setError('');
+    return subscribeRealtimeResource({
+      storeId,
+      events: ['bill-created', 'bill-updated', 'bill-deleted', 'shifts-updated', 'vouchers-updated'],
+      loader: loadOverview,
+      onChange: result => {
+        setSnapshot(result.snapshot);
+        setPreviousSnapshot(result.previousSnapshot);
+        setVoucherTotals(result.voucherTotals);
+        setCupProductCodes(result.cupProductCodes);
+        setBakeryProductCodes(result.bakeryProductCodes);
+        setLastUpdatedAt(new Date());
+        setLoading(false);
+        setError('');
+      },
+      onError: () => {
+        setError('Không thể tải dữ liệu tổng quan. Hãy kiểm tra kết nối và thử lại.');
+        setLoading(false);
+      },
+      fallbackMs: 30_000,
+    });
+  }, [loadOverview, storeId, overviewReload]);
 
   const loadShiftRevenue = useCallback(
     () => loadOverviewShiftRevenue({
@@ -361,7 +367,7 @@ export default function OverviewPage() {
 
             <button
               type="button"
-              onClick={() => void loadOverview()}
+              onClick={() => setOverviewReload(value => value + 1)}
               disabled={loading}
               className="inline-flex h-10 items-center justify-center gap-2 rounded-sm border border-slate-200 bg-white px-3 text-sm font-semibold text-emerald-900 shadow-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >

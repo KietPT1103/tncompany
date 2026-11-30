@@ -12,6 +12,34 @@ const timestamp = (value: string) => ({
   seconds: Math.floor(new Date(value).getTime() / 1000),
 });
 
+test('business day includes overnight bills and excludes bills from previous shifts', () => {
+  const dates = new Map([['night', '2026-11-30'], ['previous', '2026-11-29']]);
+  const bills = [
+    { id: 'before-midnight', shiftId: 'night', total: 468000, paymentMethod: 'transfer' as const, createdAt: timestamp('2026-11-30T22:00:00+07:00'), items: [] },
+    { id: 'after-midnight', shiftId: 'night', total: 128000, paymentMethod: 'cash' as const, createdAt: timestamp('2026-12-01T01:00:00+07:00'), items: [] },
+    { id: 'previous-night', shiftId: 'previous', total: 50000, createdAt: timestamp('2026-11-30T01:00:00+07:00'), items: [] },
+    { id: 'cancelled', shiftId: 'night', total: 999000, status: 'cancelled' as const, createdAt: timestamp('2026-12-01T01:30:00+07:00'), items: [] },
+  ];
+  const snapshot = buildOverviewSnapshot(bills, new Date('2026-11-30T00:00:00+07:00'), new Date('2026-11-30T23:59:59+07:00'), new Set(), new Set(), dates);
+  assert.equal(snapshot.totalRevenue, 596000);
+  assert.equal(snapshot.orderCount, 2);
+  assert.equal(snapshot.cancelledCount, 1);
+  assert.deepEqual(snapshot.paymentTotals, { cash: 128000, transfer: 468000 });
+  assert.equal(snapshot.salesSeries[0].revenue, 596000);
+  assert.equal(snapshot.hourlySeries.find(point => point.key === '01')?.revenue, 128000);
+  assert.equal(buildOverviewSnapshot(bills, new Date('2026-12-01T00:00:00+07:00'), new Date('2026-12-01T23:59:59+07:00'), new Set(), new Set(), dates).totalRevenue, 0);
+});
+
+test('vouchers follow their shift business date and legacy entries use calendar date', () => {
+  const dates = new Map([['night', '2026-11-30'], ['previous', '2026-11-29']]);
+  const totals = calculateOverviewVoucherTotals([
+    { type: 'income', amount: 20000, shiftId: 'night', happenedAt: timestamp('2026-12-01T01:00:00+07:00') },
+    { type: 'income', amount: 50000, shiftId: 'previous', happenedAt: timestamp('2026-11-30T01:00:00+07:00') },
+    { type: 'expense', amount: 30000, happenedAt: timestamp('2026-11-30T12:00:00+07:00') },
+  ], new Date('2026-11-30T00:00:00+07:00'), new Date('2026-11-30T23:59:59+07:00'), dates);
+  assert.deepEqual(totals, { income: 20000, expense: 30000 });
+});
+
 test("summarizes completed bills and keeps cancelled bills out of revenue", () => {
   const snapshot = buildOverviewSnapshot(
     [
