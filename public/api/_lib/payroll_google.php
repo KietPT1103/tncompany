@@ -31,9 +31,27 @@ function paygoogle_rows(array $config): array {
     $result=paygoogle_request($config,'/values/'.rawurlencode(paygoogle_tab($config).'!A1:ZZ5000').'?valueRenderOption=UNFORMATTED_VALUE');
     return $result['values'] ?? [];
 }
+function paygoogle_receipt_rows(array $config,?callable $send=null): array {
+    if(empty($config['columns']['receipt'])) throw new InvalidArgumentException('Hãy lưu cấu hình cột Ký nhận trong phần Đồng bộ Sheet trước.');
+    $column=$config['columns']['receipt']; $index=paypub_col($column); $request=$send ?? 'paygoogle_request';
+    $result=$request($config,'/values/'.rawurlencode(paygoogle_tab($config).'!A1:ZZ5000').'?valueRenderOption=UNFORMATTED_VALUE');
+    $rows=$result['values'] ?? [];
+    $formulas=$request($config,'/values/'.rawurlencode(paygoogle_tab($config).'!'.$column.'1:'.$column.'5000').'?valueRenderOption=FORMULA');
+    foreach($rows as $i=>&$row) $row[$index]=$formulas['values'][$i][0] ?? ''; unset($row);
+    return $rows;
+}
 function paygoogle_write_hours(array $config,array $plan,?callable $send=null): void {
     $data=[]; foreach($plan as $item) if($item['status']==='ready') foreach(['hours','weekend'] as $key) $data[]=['range'=>paygoogle_tab($config).'!'.$config['columns'][$key].$item['row'],'values'=>[[$item[$key]]]];
     if($data) ($send ?? 'paygoogle_request')($config,'/values:batchUpdate','POST',['valueInputOption'=>'RAW','data'=>$data]);
+}
+function paygoogle_write_receipt(array $config,array $entries,array $rows,string $entryId,bool $checked,?callable $send=null): array {
+    $selected=null;
+    foreach(paypub_receipts($entries,$rows,$config) as $item) if($item['entryId']===$entryId) $selected=$item;
+    if(!$selected || !$selected['editable']) throw new InvalidArgumentException($selected['message'] ?? 'Không tìm thấy nhân viên theo giờ trong đợt lương.');
+    ($send ?? 'paygoogle_request')($config,'/values:batchUpdate','POST',['valueInputOption'=>'RAW','data'=>[
+        ['range'=>paygoogle_tab($config).'!'.$config['columns']['receipt'].$selected['row'],'values'=>[[$checked?'x':'']]]
+    ]]);
+    return array_replace($selected,['checked'=>$checked]);
 }
 function paygoogle_new_row(array $config,array $item,int $template,int $target,array $rows): void {
     if($template<2 || $target<2 || $template===$target || empty($rows[$template-1]) || array_filter($rows[$target-1] ?? [],fn($v)=>$v!=='' && $v!==null)) throw new InvalidArgumentException('Chọn dòng mẫu có dữ liệu và dòng đích trống, khác dòng mẫu.');

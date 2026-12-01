@@ -36,4 +36,18 @@ try { revenue_access_unlock($p, $b, 'revoked', 1000); throw new Exception('Revok
 catch (RuntimeException $e) { counter_check($e->getCode() === 403, 'Revoked code denied'); }
 try { revenue_access_scope($p, $tb); throw new Exception('Revoked token becomes master'); }
 catch (RuntimeException $e) { counter_check($e->getCode() === 403, 'Revoked token never becomes unrestricted'); }
+$link = revenue_access_generate_counter($p, 'tnservice', 'a', null, true);
+$linked = revenue_access_unlock_link($p, $link, 'counter-link', 1000);
+counter_check(revenue_access_scope($p, $linked) === ['source' => 'tnservice', 'store' => 'a'], 'Link opens selected counter without code');
+revenue_access_generate($p, 'Another-Master');
+counter_check(revenue_access_valid($p, $linked), 'Master rotation preserves counter link sessions');
+$replacement = revenue_access_generate_counter($p, 'tnservice', 'a', null, true);
+counter_check(!revenue_access_valid($p, $linked), 'Replacing link revokes old sessions');
+try { revenue_access_unlock_link($p, $link, 'old-link', 1000); throw new Exception('Old link accepted'); }
+catch (RuntimeException $e) { counter_check($e->getCode() === 403, 'Old link denied'); }
+$newToken = revenue_access_unlock_link($p, $replacement, 'replacement', 1000);
+revenue_access_revoke_counter($p, 'tnservice', 'a');
+counter_check(!revenue_access_valid($p, $newToken), 'Revoking counter revokes link sessions');
+try { revenue_access_unlock_link($p, $replacement, 'revoked-link', 1000); throw new Exception('Revoked link accepted'); }
+catch (RuntimeException $e) { counter_check($e->getCode() === 403, 'Revoked link denied'); }
 echo "Revenue counter access: PASS\n";

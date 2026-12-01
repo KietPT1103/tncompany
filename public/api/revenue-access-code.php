@@ -30,7 +30,7 @@ try {
             revenue_access_revoke_counter($p, $scope['source'], $scope['store']);
             respond_ok(['revoked' => true]);
         }
-        if (isset($body['action'])) throw new InvalidArgumentException('Thao tác không hợp lệ.');
+        if (isset($body['action']) && $body['action'] !== 'link') throw new InvalidArgumentException('Thao tác không hợp lệ.');
         if ($scope['source'] === 'tnservice') {
             require_once __DIR__ . '/_lib/stores.php';
             stores_ensure_schema($p);
@@ -39,6 +39,7 @@ try {
             if (!$s->fetchColumn()) throw new InvalidArgumentException('Quầy không hợp lệ.');
         } elseif ($scope['source'] !== 'mohomestay' || $scope['store'] !== 'all') throw new InvalidArgumentException('Quầy không hợp lệ.');
         if (isset($body['code']) && !is_string($body['code'])) throw new InvalidArgumentException('Mã không hợp lệ.');
+        if (($body['action'] ?? '') === 'link') respond_ok(['path' => '/d/' . revenue_access_generate_counter($p, $scope['source'], $scope['store'], null, true)]);
         respond_ok(['code' => revenue_access_generate_counter($p, $scope['source'], $scope['store'], $body['code'] ?? null)]);
     }
     if (($body['action'] ?? null) === 'link') {

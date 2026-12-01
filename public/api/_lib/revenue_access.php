@@ -9,6 +9,7 @@ function revenue_access_schema(PDO $p): void
     $p->exec('CREATE TABLE IF NOT EXISTS revenue_access_attempts (attempt_key VARCHAR(64) PRIMARY KEY, attempts INTEGER NOT NULL, expires_at BIGINT NOT NULL)');
     $p->exec('CREATE TABLE IF NOT EXISTS revenue_access_links (id INTEGER PRIMARY KEY, link_hash VARCHAR(64) NOT NULL, version VARCHAR(32) NOT NULL)');
     $p->exec('CREATE TABLE IF NOT EXISTS revenue_access_counters (scope_key VARCHAR(191) PRIMARY KEY, source VARCHAR(32) NOT NULL, store_id VARCHAR(128) NOT NULL, code_hash VARCHAR(255) NOT NULL, version VARCHAR(32) NOT NULL)');
+    $p->exec('CREATE TABLE IF NOT EXISTS revenue_access_counter_links (link_hash VARCHAR(64) PRIMARY KEY, version VARCHAR(32) NOT NULL)');
     $p->exec('CREATE TABLE IF NOT EXISTS revenue_access_lock (id INTEGER PRIMARY KEY)');
     $p->exec($p->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
         ? 'INSERT OR IGNORE INTO revenue_access_lock(id) VALUES(1)'
@@ -36,14 +37,14 @@ function revenue_access_unique_code(PDO $p, string $code, ?string $except = null
     }
 }
 
-function revenue_access_generate_counter(PDO $p, string $source, string $store, ?string $custom = null): string
+function revenue_access_generate_counter(PDO $p, string $source, string $store, ?string $custom = null, bool $asLink = false): string
 {
     revenue_access_schema($p);
     if (!in_array($source, ['tnservice', 'mohomestay'], true) || ($source === 'tnservice' && ($store === '' || $store === 'all')) || strlen($store) > 128) {
         throw new InvalidArgumentException('Quầy không hợp lệ.');
     }
     $key = $source . ':' . $store;
-    $code = $custom === null ? implode('-', str_split(strtoupper(bin2hex(random_bytes(8))), 4)) : trim($custom);
+    $code = $asLink ? strtr(base64_encode(random_bytes(12)), '+/', '-_') : ($custom === null ? implode('-', str_split(strtoupper(bin2hex(random_bytes(8))), 4)) : trim($custom));
     if (strlen($code) < 6 || strlen($code) > 64) throw new InvalidArgumentException('Mã cần từ 6 đến 64 ký tự.');
     $sql = $p->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
         ? 'INSERT INTO revenue_access_counters VALUES(?,?,?,?,?) ON CONFLICT(scope_key) DO UPDATE SET code_hash=excluded.code_hash,version=excluded.version'
@@ -51,7 +52,10 @@ function revenue_access_generate_counter(PDO $p, string $source, string $store, 
     try {
         revenue_access_begin_change($p);
         revenue_access_unique_code($p, $code, $key);
-        $p->prepare($sql)->execute([$key, $source, $store, password_hash($code, PASSWORD_DEFAULT), bin2hex(random_bytes(16))]);
+        $version = bin2hex(random_bytes(16));
+        $p->prepare($sql)->execute([$key, $source, $store, password_hash($code, PASSWORD_DEFAULT), $version]);
+        $p->exec('DELETE FROM revenue_access_counter_links WHERE version NOT IN (SELECT version FROM revenue_access_counters)');
+        if ($asLink) $p->prepare('INSERT INTO revenue_access_counter_links(link_hash,version) VALUES(?,?)')->execute([hash('sha256', $code), $version]);
         $p->commit();
     } catch (Throwable $error) {
         if ($p->inTransaction()) $p->rollBack();
@@ -182,8 +186,9 @@ function revenue_access_unlock_link(PDO $p, string $link, string $client, ?int $
     if (!preg_match('/^[A-Za-z0-9_-]{16}$/D', $link)) {
         throw new RuntimeException('Link xem doanh thu không hợp lệ hoặc đã được thay mới.', 403);
     }
-    $s = $p->prepare('SELECT version FROM revenue_access_links WHERE id=1 AND link_hash=?');
-    $s->execute([hash('sha256', $link)]);
+    $s = $p->prepare('SELECT version FROM revenue_access_links WHERE id=1 AND link_hash=? UNION ALL SELECT l.version FROM revenue_access_counter_links l JOIN revenue_access_counters c ON c.version=l.version WHERE l.link_hash=?');
+    $digest = hash('sha256', $link);
+    $s->execute([$digest, $digest]);
     $version = $s->fetchColumn();
     if ($version === false) throw new RuntimeException('Link xem doanh thu không hợp lệ hoặc đã được thay mới.', 403);
     return revenue_access_issue_token($p, (string)$version);

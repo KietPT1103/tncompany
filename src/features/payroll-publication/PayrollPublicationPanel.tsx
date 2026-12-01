@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import { ChevronDown, ExternalLink, FileSpreadsheet, Loader2 } from "lucide-react";
 import { publicationAction, publicationGet, type Comparison, type PublicationState, type SheetConfig } from "./api";
 
-const defaults: SheetConfig = { url: "", tab: "", prefix: "", columns: { code: "A", name: "B", role: "C", hours: "D", weekend: "F", total: "G", net: "H" } };
-const labels: Record<string, string> = { code: "Mã đồng bộ", name: "Tên nhân viên", role: "Vai trò", hours: "Số giờ", weekend: "Giờ cuối tuần", total: "Tổng tiền", net: "Thực nhận còn lại" };
+const defaults: SheetConfig = { url: "", tab: "", prefix: "", columns: { code: "A", name: "B", role: "C", hours: "D", weekend: "F", total: "G", net: "H", receipt: "I" } };
+const labels: Record<string, string> = { code: "Mã đồng bộ", name: "Tên nhân viên", role: "Vai trò", hours: "Số giờ", weekend: "Giờ cuối tuần", total: "Tổng tiền", net: "Thực nhận còn lại", receipt: "Ký nhận (tùy chọn)" };
 const status: Record<string, string> = { ready: "Sẵn sàng cập nhật", missing: "Chưa có trên Sheet", duplicate: "Mã trùng", error: "Thiếu mã / lỗi dữ liệu, công thức", matched: "Khớp", different: "Lệch lương", hours_changed: "Giờ chưa khớp" };
 const money = (value?: number) => value === undefined ? "—" : value.toLocaleString("vi-VN") + " đ";
 const input = "mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-100";
 const button = "min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold disabled:opacity-50";
 
-export default function PayrollPublicationPanel({ payrollId, storeId, beforeAction }: { payrollId: string; storeId: string; beforeAction?: () => Promise<void> }) {
+export default function PayrollPublicationPanel({ payrollId, storeId, beforeAction, onSheetChange }: { payrollId: string; storeId: string; beforeAction?: () => Promise<void>; onSheetChange?: () => void }) {
   const [open, setOpen] = useState(false); const [state, setState] = useState<PublicationState | null>(null);
   const [config, setConfig] = useState<SheetConfig>({ ...defaults, prefix: storeId.toUpperCase() });
   const [savedConfig, setSavedConfig] = useState(""); const [items, setItems] = useState<Comparison[]>([]);
@@ -18,7 +18,7 @@ export default function PayrollPublicationPanel({ payrollId, storeId, beforeActi
   const [confirmation, setConfirmation] = useState<"publish" | "unpublish" | null>(null);
   const dirty = JSON.stringify(config) !== savedConfig;
   useEffect(() => { let live = true; setState(null); setError(""); setItems([]); setSavedConfig(""); setConfirmation(null);
-    publicationGet(payrollId).then(data => { if (!live) return; setState(data); const next = data.config || { ...defaults, prefix: storeId.toUpperCase() }; setConfig(next); setSavedConfig(data.config ? JSON.stringify(next) : ""); setItems(data.reconciliation?.items || []); }).catch(e => { if (live) setError(e.message); }); return () => { live = false; };
+    publicationGet(payrollId).then(data => { if (!live) return; setState(data); const next = data.config ? { ...data.config, columns: { receipt: "", ...data.config.columns } } : { ...defaults, prefix: storeId.toUpperCase() }; setConfig(next); setSavedConfig(data.config ? JSON.stringify(next) : ""); setItems(data.reconciliation?.items || []); }).catch(e => { if (live) setError(e.message); }); return () => { live = false; };
   }, [payrollId, storeId]);
   async function run(action: string, values = {}) {
     setBusy(true); setError(""); setMessage("");
@@ -26,10 +26,11 @@ export default function PayrollPublicationPanel({ payrollId, storeId, beforeActi
       await beforeAction?.();
       const result = await publicationAction(payrollId, action, values);
       if (result.items) setItems(result.items);
-      if (action === "save") { setConfig(result.config); setSavedConfig(JSON.stringify(result.config)); setItems([]); setMessage("Đã lưu cấu hình."); }
+      if (action === "save") { const next = { ...result.config, columns: { receipt: "", ...result.config.columns } }; setConfig(next); setSavedConfig(JSON.stringify(next)); setState(current => current ? { ...current, config: result.config } : current); setItems([]); setMessage("Đã lưu cấu hình."); }
       if (action === "check") setMessage(`Kết nối thành công · ${result.rowCount} dòng.`);
       if (action === "sync") setMessage("Đã cập nhật giờ và đọc lại kết quả Sheet. Kiểm tra các dòng chưa khớp bên dưới.");
       if (action === "add") { setSelected(""); setItems([]); setMessage("Đã thêm nhân viên. Kiểm tra công thức lương trên Sheet, sau đó xem trước và đồng bộ lại."); }
+      if (["save", "add", "sync"].includes(action)) onSheetChange?.();
       if (action === "publish" || action === "unpublish") { setState(await publicationGet(payrollId)); setMessage(action === "publish" ? "Đã công bố phiếu lương cho nhân viên theo giờ." : "Đã thu hồi phiếu lương."); setConfirmation(null); }
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }

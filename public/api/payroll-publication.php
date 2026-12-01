@@ -69,10 +69,18 @@ try {
         respond_ok(['published'=>true]);
     }
     if(!$config) throw new InvalidArgumentException('Lưu cấu hình Sheet trước.');
-    if(!in_array($action,['preview','sync','add','check'],true)) throw new InvalidArgumentException('Thao tác không hợp lệ.');
+    if(!in_array($action,['preview','sync','add','check','receipts','receipt'],true)) throw new InvalidArgumentException('Thao tác không hợp lệ.');
     $sheetLock='payroll-sheet:'.substr(hash('sha256',$config['spreadsheetId']),0,40);
     $q=db()->prepare('SELECT GET_LOCK(?,0)'); $q->execute([$sheetLock]); if((int)$q->fetchColumn()!==1) respond_error('Sheet đang được đồng bộ từ quầy khác. Thử lại sau.',409);
     register_shutdown_function(static function()use($sheetLock){db()->prepare('SELECT RELEASE_LOCK(?)')->execute([$sheetLock]);});
+    if($action==='receipts' || $action==='receipt') {
+        // Read formulas literally so a receipt formula is never overwritten as if it were a plain x.
+        $rows=paygoogle_receipt_rows($config);
+        if($action==='receipts') respond_ok(['items'=>paypub_receipts($entries,$rows,$config)]);
+        if(!isset($body['checked']) || !is_bool($body['checked'])) throw new InvalidArgumentException('Trạng thái ký nhận không hợp lệ.');
+        $item=paygoogle_write_receipt($config,$entries,$rows,(string)($body['entryId'] ?? ''),$body['checked']);
+        respond_ok(['item'=>$item]);
+    }
     $rows=paygoogle_rows($config); $plan=paypub_plan($entries,$rows,$config);
     if($action==='check') respond_ok(['connected'=>true,'rowCount'=>count($rows)]);
     if($action==='preview') respond_ok(['items'=>$plan]);

@@ -13,6 +13,8 @@ The token permits revenue reads only; it does not grant account, sheet-managemen
 
 ### Short share link
 
+For a single counter, open **Quản lý link từng quầy**, select the counter, then choose **Tạo link cho quầy** and **Sao chép link quầy**. The recipient opens `/d/<16 URL-safe characters>` directly without a code or account, with access restricted to that counter. Creating a replacement invalidates that counter's previous code, link, and sessions; **Thu hồi link quầy** revokes its access. Other counters and master access are unaffected. Master code rotation preserves counter links and their sessions. Counter link digests are stored in `revenue_access_counter_links` and validated against the current counter version.
+
 In **Liên kết sheet chi → Mã xem doanh thu**, admins can choose **Tạo link xem doanh thu** and **Sao chép link**. The resulting URL is `/d/<16 URL-safe characters>` (96 random bits). It is returned only at creation; save it before leaving or reloading. It can be created before any shared code exists. Anyone holding the link can open the revenue reports without entering a code or signing in, and can forward it to others.
 
 The browser exchanges the link for a separate revenue token, then replaces the address with `/doanh-thu`. Browser storage remembers the token; when storage is blocked, a one-time router handoff permits the current visit. The gate consumes and clears that handoff so an old token cannot override a later code login. Link routes use `noindex,nofollow` and canonicalize to `/doanh-thu`; the initial HTML sets a no-referrer policy. Link exchange requests are POST requests and access responses use `Cache-Control: no-store`.

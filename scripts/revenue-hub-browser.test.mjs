@@ -1,7 +1,8 @@
 import { build } from 'esbuild';
 import { writeFileSync, readFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 const directory = process.env.REVENUE_TEST_OUTPUT || resolve('artifacts/revenue-hub');
 mkdirSync(directory,{recursive:true});
@@ -27,7 +28,7 @@ let requests=[],fail=false,delay=30;
 window.fetch=async(url,options)=>{
  if(String(url).includes('revenue-access-code.php')){
   if(!options.method||options.method==='GET')return new Response(JSON.stringify({ok:true,data:{scopes:[{source:'tnservice',store:'cafe',name:'Cafe',active:true},{source:'tnservice',store:'other',name:'Other',active:false}]}}));
-  generated++;const body=JSON.parse(options.body);return new Response(JSON.stringify({ok:true,data:body.action==='revoke'?{revoked:true}:{code:body.code||'ABCD-1234-5678-90EF'}}));
+  generated++;const body=JSON.parse(options.body);return new Response(JSON.stringify({ok:true,data:body.action==='revoke'?{revoked:true}:body.action==='link'&&body.scope?.store==='cafe'?{path:'/d/AbCdEf0123456789'}:{code:body.code||'ABCD-1234-5678-90EF'}}));
  }
  if(String(url).includes('revenue-access.php')){
   if(accessHang)await new Promise(r=>setTimeout(r,30000));
@@ -114,20 +115,37 @@ const btn=t=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim
  btn('Tạo mã xem doanh thu ngẫu nhiên').click();await wait(150);check('admin generates a code',generated===1&&document.querySelector('code')?.textContent==='ABCD-1234-5678-90EF');
  fill(document.querySelector('input'),'My-Own-123');btn('Lưu mã tự nhập').click();await wait(150);check('admin saves own code',generated===2&&document.querySelector('code')?.textContent==='My-Own-123');
  check('code controls fit mobile width',document.documentElement.scrollWidth<=innerWidth);
- btn('Quản lý mã từng quầy').click();await wait(150);check('admin selects a counter',document.querySelector('select')?.value==='tnservice:cafe');
- btn('Tạo mã ngẫu nhiên cho quầy').click();await wait(150);check('admin generates scoped code',generated===3&&document.querySelector('section[aria-label="Mã riêng từng quầy"] code')?.textContent==='ABCD-1234-5678-90EF');
- btn('Thu hồi mã quầy').click();await wait(150);check('admin revokes selected counter',generated===4&&btn('Thu hồi mã quầy').disabled&&!document.querySelector('section[aria-label="Mã riêng từng quầy"] code'));
+ btn('Quản lý link từng quầy').click();await wait(150);check('admin selects a counter',document.querySelector('select')?.value==='tnservice:cafe');
+ btn('Tạo link cho quầy').click();await wait(150);check('admin generates scoped link without code field',generated===3&&document.querySelector('[data-revenue-counter-link]')?.getAttribute('href')===location.origin+'/d/AbCdEf0123456789'&&!document.querySelector('section[aria-label="Link riêng từng quầy"] input'));
+ btn('Thu hồi link quầy').click();await wait(150);check('admin revokes selected counter',generated===4&&btn('Thu hồi link quầy').disabled&&!document.querySelector('[data-revenue-counter-link]'));
  const pre=document.createElement('pre');pre.id='test-result';pre.textContent=JSON.stringify(checks);document.body.append(pre);
 })().catch(e=>{const p=document.createElement('pre');p.id='test-result';p.textContent=JSON.stringify([['exception '+e.stack,false]]);document.body.append(p)});
 `;
 const bundled=await build({stdin:{contents:code,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',alias:{'@':resolve('src')},plugins:[{name:'test-auth',setup(build){build.onResolve({filter:/context\/AuthContext/},()=>({path:'auth',namespace:'test-auth'}));build.onLoad({filter:/.*/,namespace:'test-auth'},()=>({contents:'export const useAuth = () => window.testAuth;',loader:'js'}));}}],define:{'import.meta.env':'{}','process.env.NODE_ENV':'"production"'},logLevel:'silent'});
 const asset=readdirSync('dist/assets').find(n=>n.startsWith('index-')&&n.endsWith('.css'));
 const css=readFileSync(join('dist/assets',asset),'utf8');
+const fixtures = new Map();
+const server = createServer((request, response) => {
+ const html = fixtures.get(request.url);
+ response.writeHead(html ? 200 : 404, {'Content-Type':'text/html; charset=utf-8'});
+ response.end(html || 'Not found');
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const origin = 'http://127.0.0.1:' + server.address().port;
+try {
 for(const [width,height] of [[360,900],[1440,1100]]){
  const fixture='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>#test-result{display:none}'+css+'</style><div id="root"></div><script>'+bundled.outputFiles[0].text.replaceAll('</script','<\\/script')+'</script>';
- const escaped=fixture.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
- const html=join(directory,'test-'+width+'.html');writeFileSync(html,'<!doctype html><style>body{margin:0}iframe{border:0}#test-result{display:none}</style><iframe id="frame" style="width:'+width+'px;height:'+height+'px" srcdoc="'+escaped+'"></iframe><script>const timer=setInterval(()=>{const p=document.getElementById("frame").contentDocument.querySelector("#test-result");if(p){clearInterval(timer);const pre=document.createElement("pre");pre.id="test-result";pre.textContent=p.textContent;document.body.append(pre)}},100)</script>');
- const run=spawnSync('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless','--disable-gpu','--no-sandbox','--disable-extensions','--disable-background-networking','--no-first-run','--user-data-dir='+join(directory,'profile-'+width),'--window-size=1500,1250','--virtual-time-budget=40000','--dump-dom','--screenshot='+join(directory,'revenue-'+width+'.png'),new URL('file:///'+resolve(html).replaceAll('\\','/')).href],{encoding:'utf8',timeout:30000,maxBuffer:20*1024*1024});
+ fixtures.set('/fixture-'+width,fixture);
+ const html=join(directory,'test-'+width+'.html');
+ const wrapper='<!doctype html><style>body{margin:0}iframe{border:0}#test-result{display:none}</style><iframe id="frame" style="width:'+width+'px;height:'+height+'px" src="/fixture-'+width+'"></iframe><script>const timer=setInterval(()=>{const p=document.getElementById("frame").contentDocument.querySelector("#test-result");if(p){clearInterval(timer);const pre=document.createElement("pre");pre.id="test-result";pre.textContent=p.textContent;document.body.append(pre)}},100)</script>';
+ writeFileSync(html,wrapper);fixtures.set('/test-'+width,wrapper);
+ const run=await new Promise((resolve,reject)=>{
+  const child=spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless','--disable-gpu','--no-sandbox','--disable-extensions','--disable-background-networking','--no-first-run','--user-data-dir='+join(directory,'profile-'+width),'--window-size=1500,1250','--virtual-time-budget=40000','--dump-dom','--screenshot='+join(directory,'revenue-'+width+'.png'),origin+'/test-'+width],{windowsHide:true});
+  let stdout='',stderr='';const timer=setTimeout(()=>{child.kill();reject(new Error('Browser timed out'));},30000);
+  child.stdout.on('data',chunk=>stdout+=chunk);child.stderr.on('data',chunk=>stderr+=chunk);
+  child.on('error',error=>{clearTimeout(timer);reject(error)});child.on('close',status=>{clearTimeout(timer);resolve({status,stdout,stderr})});
+ });
  assert.equal(run.status,0,run.stderr);const match=run.stdout.match(/<pre id="test-result">([^<]+)<\/pre>/);assert.ok(match,'Browser did not complete checks');const checks=JSON.parse(match[1].replaceAll('&amp;','&'));console.log(width,checks);assert.ok(checks.every(([,ok])=>ok),'Revenue UI failed');
 }
+} finally { await new Promise(resolve=>server.close(resolve)); }
 console.log('Screenshots: '+directory);

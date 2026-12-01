@@ -96,6 +96,7 @@ import AllowanceDialog from "./AllowanceDialog";
 
 import PayrollSettingsDialog from "./PayrollSettingsDialog";
 import PayrollPublicationPanel from "@/features/payroll-publication/PayrollPublicationPanel";
+import PayrollReceiptCheckbox, { usePayrollReceipts } from "@/features/payroll-publication/PayrollReceiptCheckbox";
 
 type VisibleColumns = {
   name: boolean;
@@ -927,6 +928,7 @@ export default function PayrollDetail({
   const [sortBy, setSortBy] = useState<PayrollSort>("hours_desc");
 
   const [visibleColumns, setVisibleColumns] = useState(DEFAULT_COLUMNS);
+  const receipts = usePayrollReceipts(payrollId);
 
   const [showColumns, setShowColumns] = useState(false);
 
@@ -2140,7 +2142,7 @@ export default function PayrollDetail({
     );
   }
 
-  const visibleCount = 1 + COLUMN_OPTIONS.filter(
+  const visibleCount = 2 + COLUMN_OPTIONS.filter(
     (option) => visibleColumns[option.key],
   ).length;
 
@@ -2445,11 +2447,17 @@ export default function PayrollDetail({
 
   return (
     <div className="space-y-4">
-      <PayrollPublicationPanel key={payrollId} payrollId={payrollId} storeId={storeId} beforeAction={async () => {
+      <PayrollPublicationPanel key={payrollId} payrollId={payrollId} storeId={storeId} onSheetChange={() => void receipts.refresh()} beforeAction={async () => {
         await debouncedUpdate.flush();
         await Promise.all(Object.values(entrySaveQueuesRef.current));
         if (entrySaveFailuresRef.current.size) throw new Error("Có chỉnh sửa lương chưa lưu thành công. Vui lòng lưu lại trước khi đồng bộ hoặc công bố.");
       }} />
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <span role={receipts.error ? "alert" : "status"} className={receipts.error ? "text-amber-800" : ""}>
+          {receipts.loading ? "Đang tải ký nhận từ Sheet…" : receipts.error || "Ký nhận: tích để ghi x, bỏ tích để xóa x trên Sheet."}
+        </span>
+        <button type="button" className="min-h-8 rounded border px-2 text-emerald-800 disabled:opacity-50" disabled={receipts.loading || Boolean(receipts.pending)} onClick={() => void receipts.refresh()}>Tải lại ký nhận</button>
+      </div>
       <section
         className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
         aria-labelledby="payroll-detail-title"
@@ -2866,6 +2874,7 @@ export default function PayrollDetail({
                     </span>
                   </div>
 
+                  <PayrollReceiptCheckbox receipts={receipts} entry={entry} />
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md bg-slate-50 px-3 py-2 text-xs">
                     <div>
                       <dt className="text-slate-500">Giờ làm</dt>
@@ -2970,6 +2979,7 @@ export default function PayrollDetail({
                       Tổng tiền
                     </th>
                   ) : null}
+                  <th className="sticky top-0 z-20 min-w-[130px] bg-slate-50 px-3 py-3 text-center">Ký nhận</th>
                   {visibleColumns.note ? (
                     <th className="sticky top-0 z-20 bg-slate-50 px-4 py-3 text-left">
                       Ghi chú
@@ -3332,6 +3342,7 @@ export default function PayrollDetail({
                         </td>
                       ) : null}
 
+                      <td className={centeredCellClass}><PayrollReceiptCheckbox receipts={receipts} entry={entry} /></td>
                       {visibleColumns.note ? (
                         <td className={cellClass}>
                           <div className="min-w-[180px] rounded-md border border-slate-300 bg-white px-3 py-2 transition-[border-color,box-shadow] duration-150 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
@@ -3743,12 +3754,14 @@ export default function PayrollDetail({
             className="h-full w-full max-w-xl overflow-y-auto bg-white p-4 shadow-2xl sm:p-5"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="mb-3 flex justify-end">
+            <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+              <PayrollReceiptCheckbox receipts={receipts} entry={salaryDetailEntry} />
               <Button variant="outline" onClick={() => void handleCaptureSalary()} disabled={isCapturingSalary} className="gap-2">
                 <Camera className="h-4 w-4" />
                 {isCapturingSalary ? "Đang chụp..." : "Sao ch\u00e9p \u1ea3nh l\u01b0\u01a1ng"}
               </Button>
             </div>
+            {receipts.error && <p role="alert" className="mb-3 rounded-md bg-amber-50 p-3 text-xs text-amber-800">{receipts.error}</p>}
             <div ref={salaryCaptureRef} data-salary-capture className="bg-white p-4">
             <div className="flex items-start justify-between gap-4">
               <div>

@@ -29,6 +29,9 @@ function paypub_config(array $input): array {
     $columns=[]; foreach(['code','hours','weekend','total','net','name','role'] as $key) {
         $columns[$key]=strtoupper(trim((string)($input['columns'][$key] ?? ''))); paypub_col($columns[$key]);
     }
+    if(trim((string)($input['columns']['receipt'] ?? ''))!=='') {
+        $columns['receipt']=strtoupper(trim((string)$input['columns']['receipt'])); paypub_col($columns['receipt']);
+    }
     if(count(array_unique($columns))!==count($columns)) throw new InvalidArgumentException('Các cột cấu hình không được trùng nhau.');
     return ['url'=>$url,'spreadsheetId'=>$match[1],'tab'=>$tab,'prefix'=>$prefix,'columns'=>$columns];
 }
@@ -42,6 +45,20 @@ function paypub_plan(array $entries,array $rows,array $config): array {
         $code=trim((string)$entry['employee_code']); $key=$config['prefix'].'-'.$code; $found=$index[$key] ?? [];
         $status=$code===''?'error':(($codes[$code]>1 || count($found)>1)?'duplicate':(count($found)===1?'ready':'missing'));
         $items[]=['key'=>$key,'code'=>$code,'name'=>$entry['employee_name'],'hours'=>(float)$entry['total_hours'],'weekend'=>(float)$entry['weekend_hours'],'webTotal'=>(float)$entry['salary'],'role'=>$entry['role'] ?? '', 'row'=>$found[0] ?? null,'status'=>$status];
+    }
+    return $items;
+}
+function paypub_receipts(array $entries,array $rows,array $config): array {
+    if(empty($config['columns']['receipt'])) throw new InvalidArgumentException('Hãy lưu cấu hình cột Ký nhận trong phần Đồng bộ Sheet trước.');
+    $column=paypub_col($config['columns']['receipt']);
+    $plan=paypub_plan($entries,$rows,$config); $items=[]; $index=0;
+    foreach($entries as $entry) {
+        if(!paypub_hourly($entry)) continue;
+        $item=$plan[$index++];
+        $value=trim((string)($rows[($item['row'] ?? 0)-1][$column] ?? ''));
+        $editable=$item['status']==='ready' && $item['row']>=2 && ($value==='' || strtolower($value)==='x');
+        $items[]=['entryId'=>$entry['id'],'checked'=>strtolower($value)==='x','editable'=>$editable,'row'=>$item['row'],
+            'message'=>$editable?'':($item['status']==='missing'?'Chưa có nhân viên trên Sheet.':($item['status']==='duplicate'?'Mã nhân viên bị trùng.':'Ô ký nhận có nội dung khác hoặc mã không hợp lệ.'))];
     }
     return $items;
 }

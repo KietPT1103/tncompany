@@ -18,6 +18,14 @@ Dòng mới: chọn người, dòng mẫu đúng nhóm, dòng đích trống tro
 
 Lương tháng/fixed và loại lương không rõ không tham gia. Dòng thiếu mã, trùng mã, thiếu số tiền hoặc lỗi công thức không được xem là 0. Dữ liệu ngoài vùng A1:ZZ5000 không được đồng bộ.
 
+## Ký nhận
+
+Trong cấu hình Sheet, nhập cột **Ký nhận** (ví dụ `I` theo bảng lương) rồi lưu. Cấu hình đợt lương cũ cần bổ sung cột này trước khi sử dụng. Để trống nếu chưa dùng ký nhận.
+
+Checkbox **Ký nhận** có trên bảng nhân viên, thẻ nhân viên trên điện thoại và cạnh nút **Sao chép ảnh lương**. Tích để ghi `x`, bỏ tích để xóa `x` trên đúng dòng nhân viên theo giờ. Trạng thái được đọc từ Sheet khi mở đợt lương; dùng **Tải lại ký nhận** nếu có người sửa Sheet trực tiếp. Dòng thiếu/trùng mã và ô chứa nội dung khác hoặc công thức sẽ bị khóa để tránh ghi đè. Nếu thao tác gặp lỗi, tải lại trạng thái trước khi thử tiếp.
+
+Kiểm thử: `php scripts/payroll-receipt-test.php` và `node scripts/payroll-receipt-browser.test.mjs`.
+
 ## Công bố
 
 Nếu đã nối Sheet, phải đối soát mọi dòng theo giờ khớp trước khi công bố. Công bố kiểm tra lại Sheet và lấy `Tổng tiền - Thực nhận còn lại` làm tiền ứng (giả định chỉ trừ ứng). Nếu chưa nối Sheet, có thể công bố lương web, nhưng ứng/thực nhận sẽ hiển thị chưa đối soát.
