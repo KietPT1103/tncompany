@@ -19,7 +19,7 @@ export function buildInventoryStockWorkbook(items: readonly StockIngredient[], p
     return { code: item.ingredientCode, name: item.ingredientName, supplier: item.supplierName || "Chưa gán", unit: item.purchaseUnit || item.unit || "", received: numeric(item.periodReceivedQuantity), issued: numeric(item.periodIssuedQuantity), cost, remaining, receivedAmount: numeric(item.periodReceivedAmount), issuedAmount: roundMoney(numeric(item.periodIssuedQuantity) * cost), remainingAmount: roundMoney(remaining * cost) };
   });
   const definitions = [
-    { name: "Nhập xuất tồn", headers: ["Mã NL", "Tên nguyên liệu", "Nhà phân phối", "Đơn vị", "Tổng xuất", "Tổng nhập", "Còn lại hiện tại", "Giá vốn / đơn vị", "Tổng tiền còn lại"], widths: [16,36,30,14,18,18,20,24,26], moneyColumns: [8,9], rows: source.map(item=>[item.code,item.name,item.supplier,item.unit,item.issued,item.received,item.remaining,item.cost,item.remainingAmount]), total: source.reduce((sum,item)=>sum+item.remainingAmount,0) },
+    { name: "Nhập xuất tồn", headers: ["Mã NL", "Tên nguyên liệu", "Nhà phân phối", "Đơn vị", "Tổng xuất", "Tổng nhập", "Tồn cuối ngày", "Giá vốn hiện tại / đơn vị", "Tổng tiền còn lại"], widths: [16,36,30,14,18,18,20,24,26], moneyColumns: [8,9], rows: source.map(item=>[item.code,item.name,item.supplier,item.unit,item.issued,item.received,item.remaining,item.cost,item.remainingAmount]), total: source.reduce((sum,item)=>sum+item.remainingAmount,0) },
     { name: "Tổng nhập", headers: ["Mã NL", "Tên nguyên liệu", "Nhà phân phối", "Đơn vị", "Tổng nhập", "Tổng tiền nhập"], widths: [16,36,30,14,18,26], moneyColumns: [6], rows: source.map(item=>[item.code,item.name,item.supplier,item.unit,item.received,item.receivedAmount]), total: source.reduce((sum,item)=>sum+item.receivedAmount,0) },
     { name: "Tổng xuất", headers: ["Mã NL", "Tên nguyên liệu", "Nhà phân phối", "Đơn vị", "Tổng xuất", "Giá vốn hiện tại / đơn vị", "Tổng tiền xuất"], widths: [16,36,30,14,18,28,26], moneyColumns: [6,7], rows: source.map(item=>[item.code,item.name,item.supplier,item.unit,item.issued,item.cost,item.issuedAmount]), total: source.reduce((sum,item)=>sum+item.issuedAmount,0) },
   ];
@@ -30,8 +30,8 @@ export function buildInventoryStockWorkbook(items: readonly StockIngredient[], p
     for (let row=1;row<=4;row++) sheet.mergeCells(row,1,row,count);
     sheet.getCell("A1").value = definition.name.toLocaleUpperCase("vi-VN");
     sheet.getCell("A1").font = { bold: true, size: 18, color: { argb: "FF065F46" } };
-    sheet.getCell("A2").value = "Kho: " + period.storeId + " · Kỳ nhập/xuất: " + period.from + " – " + period.to;
-    sheet.getCell("A3").value = definition.name === "Tổng nhập" ? "Tiền nhập theo thành tiền các phiếu đã hoàn thành. Bao gồm nguyên liệu không phát sinh." : "Tiền xuất và tiền còn lại tính theo giá vốn hiện tại. Tồn còn lại là tồn hiện tại, không phải tồn cuối kỳ.";
+    sheet.getCell("A2").value = "Kho: " + period.storeId + " · Tồn cuối ngày: " + period.to + " · Kỳ nhập/xuất: " + period.from + " – " + period.to;
+    sheet.getCell("A3").value = definition.name === "Tổng nhập" ? "Tiền nhập theo thành tiền các phiếu đã hoàn thành. Bao gồm nguyên liệu không phát sinh." : "Tiền xuất và tiền còn lại tính theo giá vốn hiện tại. Tồn còn lại là tồn cuối ngày đã chọn.";
     sheet.getCell("A3").alignment = { wrapText: true }; sheet.getRow(3).height = 32;
     sheet.getCell("A4").value = "Xuất lúc: " + new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "medium" }).format(book.created);
     sheet.getRow(6).values = definition.headers;

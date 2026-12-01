@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/_lib/bootstrap.php';
 require_once __DIR__ . '/_lib/field_inventory.php';
 require_once __DIR__ . '/_lib/products_inventory.php';
+require_once __DIR__ . '/_lib/inventory_stock_timeline.php';
 
 products_inventory_ensure_schema();
 auth_ensure_column('inventory_receipt_items', 'item_type', "ENUM('ingredient','equipment') NOT NULL DEFAULT 'ingredient' AFTER ingredient_id");
@@ -107,9 +108,10 @@ if ($existing['status'] === 'completed' && in_array($method, ['PUT', 'PATCH'], t
     if (!field_inventory_is_admin($user)) respond_error('Chỉ admin được sửa phiếu đã nhập.', 403);
     $pdo = db(); $pdo->beginTransaction();
     try {
-        $lock = $pdo->prepare('SELECT status FROM inventory_receipts WHERE id=:id FOR UPDATE');
+        $lock = $pdo->prepare('SELECT status,store_id,receipt_date FROM inventory_receipts WHERE id=:id FOR UPDATE');
         $lock->execute(['id' => $existing['receipt_id']]);
-        if ($lock->fetchColumn() !== 'completed') throw new RuntimeException('Trạng thái phiếu đã thay đổi.');
+        $receiptHeader=$lock->fetch();
+        if (!$receiptHeader || $receiptHeader['status'] !== 'completed') throw new RuntimeException('Trạng thái phiếu đã thay đổi.');
         $lock = $pdo->prepare('SELECT * FROM inventory_receipt_items WHERE id=:id FOR UPDATE');
         $lock->execute(['id' => $id]); $existing = $lock->fetch();
         if (!$existing) throw new RuntimeException('Dòng hàng không còn tồn tại.');
@@ -122,6 +124,7 @@ if ($existing['status'] === 'completed' && in_array($method, ['PUT', 'PATCH'], t
             $lock->execute(['id' => $id]); $movement = $lock->fetch();
             if ($movement) {
                 $base = round($quantity * max(0.000001, (float) ($ingredient['purchase_to_base_factor'] ?? 1)), 3);
+                if(abs($base-(float)$movement['quantity'])>=0.0005) inventory_stock_require_open_date($pdo,(string)$receiptHeader['store_id'],(string)$ingredient['id'],(string)$receiptHeader['receipt_date']);
                 $stock = round((float) $ingredient['stock_quantity'] + $base - (float) $movement['quantity'], 3);
                 if ($stock < 0) throw new InvalidArgumentException('Điều chỉnh làm tồn kho âm.');
                 $pdo->prepare('UPDATE ingredients SET stock_quantity=:stock,updated_at=NOW() WHERE id=:id')->execute(['stock' => $stock, 'id' => $ingredient['id']]);

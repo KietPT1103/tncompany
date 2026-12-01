@@ -465,9 +465,10 @@ function products_inventory_apply_receipt(string $receiptId): void
 function products_inventory_apply_check(string $checkId): void
 {
     products_inventory_ensure_schema();
+    require_once __DIR__.'/inventory_stock_timeline.php';
 
     $checkStatement = db()->prepare(
-        'SELECT id, status
+        'SELECT id, status, store_id, check_date
          FROM inventory_checks
          WHERE id = :id
          LIMIT 1'
@@ -490,9 +491,10 @@ function products_inventory_apply_check(string $checkId): void
     );
     $itemsStatement->execute(['check_id' => $checkId]);
     $items = $itemsStatement->fetchAll();
+    $events=inventory_stock_events(db(),(string)$check['store_id'],$checkId);
 
     $lockProduct = db()->prepare(
-        'SELECT id
+        'SELECT id, stock_quantity
          FROM ingredients
          WHERE id = :id
          LIMIT 1
@@ -516,7 +518,7 @@ function products_inventory_apply_check(string $checkId): void
 
         $updateProduct->execute([
             'id' => (string) $item['ingredient_id'],
-            'stock_quantity' => round((float) $item['actual_quantity'], 3),
+            'stock_quantity' => inventory_timeline_approve((float)$product['stock_quantity'],$events[$item['ingredient_id']] ?? [],(string)$check['check_date'],(float)$item['actual_quantity']),
         ]);
     }
 }

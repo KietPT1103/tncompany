@@ -8,6 +8,8 @@ require_once __DIR__ . '/_lib/auth.php';
 require_once __DIR__ . '/_lib/field_inventory.php';
 require_once __DIR__ . '/_lib/ingredients.php';
 require_once __DIR__ . '/_lib/inventory_issues_schema.php';
+require_once __DIR__ . '/_lib/products_inventory.php';
+require_once __DIR__ . '/_lib/inventory_stock_timeline.php';
 
 inventory_issues_ensure_schema();
 
@@ -125,6 +127,12 @@ if ($method === 'GET') {
     }
     $search = trim((string) ($_GET['search'] ?? ''));
     $stockContext = strtolower(trim((string) ($_GET['context'] ?? ''))) === 'stock';
+    $stockDate=null;
+    if($stockContext && isset($_GET['stockDate'])) {
+        try { $stockDate=inventory_stock_date((string)$_GET['stockDate']); }
+        catch(InvalidArgumentException $e) { respond_error($e->getMessage(),422); }
+        products_inventory_ensure_schema();
+    }
     $dateFrom = trim((string) ($_GET['dateFrom'] ?? date('Y-m-01')));
     $dateTo = trim((string) ($_GET['dateTo'] ?? date('Y-m-t')));
     $fromDate = DateTimeImmutable::createFromFormat('!Y-m-d', $dateFrom);
@@ -178,8 +186,15 @@ if ($method === 'GET') {
     }
     $sql .= ' ORDER BY i.ingredient_name';
     $statement = db()->prepare($sql);
+    if($stockDate!==null) db()->beginTransaction();
     $statement->execute($params);
     $items = array_map('ingredient_payload', $statement->fetchAll());
+    if($stockDate!==null) {
+        $events=inventory_stock_events(db(),$storeId);
+        foreach($items as &$item) $item['stockQuantity']=inventory_timeline_quantity((float)$item['stockQuantity'],$events[$item['id']] ?? [],$stockDate);
+        unset($item);
+        db()->commit();
+    }
     if ($stockContext && ($user['role'] ?? '') !== 'admin') {
         foreach ($items as &$item) {
             $item['cost'] = null;

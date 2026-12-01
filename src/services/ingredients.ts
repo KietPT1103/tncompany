@@ -53,12 +53,13 @@ export type IngredientInput = {
   isActive?: boolean;
 };
 
-export async function getIngredients(storeId: string, search = "", context?: "stock", period?: { dateFrom: string; dateTo: string }) {
+export async function getIngredients(storeId: string, search = "", context?: "stock", period?: { dateFrom: string; dateTo: string; stockDate?: string }) {
   const query = new URLSearchParams({ storeId });
   if (search) query.set("search", search);
   if (context) query.set("context", context);
   if (period?.dateFrom) query.set("dateFrom", period.dateFrom);
   if (period?.dateTo) query.set("dateTo", period.dateTo);
+  if (period?.stockDate) query.set("stockDate", period.stockDate);
   return apiRequest<{ items: Ingredient[]; suggestedCode: string; period: { dateFrom: string; dateTo: string } }>(
     `/ingredients.php?${query.toString()}`
   );

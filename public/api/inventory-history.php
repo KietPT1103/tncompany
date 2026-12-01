@@ -94,7 +94,7 @@ if (in_array($type, ['all','issue'], true)) {
 }
 
 if (in_array($type, ['all','check'], true)) {
-    $sql = 'SELECT "check" movement_type,c.id,c.check_code code,DATE(c.completed_at) movement_date,c.status,c.completed_at created_at,
+    $sql = 'SELECT "check" movement_type,c.id,c.check_code code,c.check_date movement_date,c.status,c.completed_at created_at,
         c.completed_by actor_name,"Kiểm kho / điều chỉnh tồn" counterpart,c.note,0 total_amount,
         ci.id item_id,ci.product_code ingredient_code,ci.product_name ingredient_name,
         COALESCE(p.base_unit,p.unit,"") unit,ci.variance_quantity quantity,ci.unit_cost,ci.variance_value line_total,
@@ -103,8 +103,8 @@ if (in_array($type, ['all','check'], true)) {
         LEFT JOIN ingredients p ON p.id=ci.ingredient_id
         WHERE c.store_id=:store AND c.status="completed"';
     $params = ['store'=>$storeId];
-    if ($dateFrom !== '') {$sql.=' AND DATE(c.completed_at)>=:date_from';$params['date_from']=$dateFrom;}
-    if ($dateTo !== '') {$sql.=' AND DATE(c.completed_at)<=:date_to';$params['date_to']=$dateTo;}
+    if ($dateFrom !== '') {$sql.=' AND c.check_date>=:date_from';$params['date_from']=$dateFrom;}
+    if ($dateTo !== '') {$sql.=' AND c.check_date<=:date_to';$params['date_to']=$dateTo;}
     $q=db()->prepare($sql);$q->execute($params);$rows=array_merge($rows,$q->fetchAll());
 }
 

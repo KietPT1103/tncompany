@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/inventory_stock_timeline.php';
 
 final class ReceiptValidationException extends RuntimeException
 {
@@ -91,6 +92,7 @@ function inventory_complete_receipt(string $id, array $user): bool
         $currentStock = $lockStock->fetchColumn();
         if ($currentStock === false) throw new ReceiptValidationException('Không tìm thấy nguyên liệu.');
         $item['stock_quantity'] = (float) $currentStock;
+        inventory_stock_require_open_date(db(),(string)$receipt['store_id'],(string)$item['ingredient_id'],(string)($receipt['receipt_date'] ?? inventory_stock_today()));
         $after = round((float) $item['stock_quantity'] + $baseQuantity, 3);
         $baseCost = round($price / (float) $item['conversion_factor'], 6);
         $updateStock->execute(['id' => $item['ingredient_id'], 'stock' => $after, 'cost' => $baseCost]);

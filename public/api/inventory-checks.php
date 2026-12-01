@@ -8,20 +8,18 @@ require_once __DIR__ . '/_lib/bootstrap.php';
 require_once __DIR__ . '/_lib/auth.php';
 require_once __DIR__ . '/_lib/products_inventory.php';
 require_once __DIR__ . '/_lib/field_inventory.php';
+require_once __DIR__ . '/_lib/inventory_stock_timeline.php';
+require_once __DIR__ . '/_lib/inventory_issues_schema.php';
 
 function inventory_checks_normalize_date(?string $rawValue): string
 {
     $value = trim((string) $rawValue);
     if ($value === '') {
-        return (new DateTimeImmutable('today'))->format('Y-m-d');
+        return inventory_stock_today();
     }
 
-    $date = DateTimeImmutable::createFromFormat('Y-m-d', $value);
-    if ($date === false) {
-        respond_error('Ngay kiem kho khong hop le.', 422);
-    }
-
-    return $date->format('Y-m-d');
+    try { return inventory_stock_date($value); }
+    catch(InvalidArgumentException $e) { respond_error($e->getMessage(),422); }
 }
 
 function inventory_checks_normalize_status(?string $rawValue): string
@@ -35,9 +33,13 @@ function inventory_checks_actor_name(array $user): string
     return trim((string) ($user['displayName'] ?? $user['username'] ?? $user['email'] ?? '')) ?: 'admin';
 }
 
-function inventory_checks_normalize_items(string $storeId, array $items, bool $requireCounted): array
+function inventory_checks_normalize_items(string $storeId, array $items, bool $requireCounted,string $checkDate): array
 {
     $normalizedByProductId = [];
+    // Acquire all item locks before reading the timeline, in stable order.
+    $all=db()->prepare('SELECT id FROM ingredients WHERE store_id=:store ORDER BY id FOR UPDATE');
+    $all->execute(['store'=>$storeId]); $all->fetchAll();
+    $events=inventory_stock_events(db(),$storeId);
 
     foreach ($items as $item) {
         $productCode = trim((string) ($item['productCode'] ?? ''));
@@ -53,6 +55,7 @@ function inventory_checks_normalize_items(string $storeId, array $items, bool $r
         $lock = db()->prepare('SELECT stock_quantity FROM ingredients WHERE id=:id FOR UPDATE');
         $lock->execute(['id'=>$product['id']]);
         $product['stock_quantity'] = (float)$lock->fetchColumn();
+        $product['stock_quantity']=inventory_timeline_quantity($product['stock_quantity'],$events[$product['id']] ?? [],$checkDate);
         if (isset($item['systemQuantity']) && abs((float)$item['systemQuantity'] - $product['stock_quantity']) >= 0.0005 && $requireCounted) {
             respond_error('Tồn kho đã thay đổi. Lưu nháp và mở lại để đối chiếu trước khi chốt.', 409);
         }
@@ -235,6 +238,7 @@ function inventory_checks_load_one(string $checkId): ?array
 }
 
 products_inventory_ensure_schema();
+inventory_issues_ensure_schema();
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 if ($method === 'GET') {
@@ -380,7 +384,8 @@ if ($method === 'POST') {
         $items = inventory_checks_normalize_items(
             $storeId,
             is_array($body['items'] ?? null) ? $body['items'] : [],
-            $status === 'completed'
+            $status === 'completed',
+            $checkDate
         );
         $totals = inventory_checks_build_totals($items);
         if ($checkId !== '') {

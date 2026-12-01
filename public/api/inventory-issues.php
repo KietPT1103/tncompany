@@ -139,7 +139,7 @@ if (($body['action'] ?? '') === 'cancel') {
         inventory_issue_validate_correction($user['role'], $existing, isset($body['revision']) ? (int) $body['revision'] : null, 'cancel', $reason);
         if (inventory_issues_has_preparation_receipt($pdo, $id)) throw new RuntimeException('Phiếu đã được quầy pha chế nhận. Cần xử lý phiếu nhận liên quan trước khi hủy để không sai tồn kho.');
         inventory_issues_lock_print_jobs($pdo, $id);
-        if ($existing['status'] === 'completed') inventory_issue_apply_corrected_stock($pdo, $storeId, inventory_issues_items($id), []);
+        if ($existing['status'] === 'completed') inventory_issue_apply_corrected_stock($pdo, $storeId, inventory_issues_items($id), [],(string)$existing['issue_date']);
         $pdo->prepare('UPDATE inventory_issues SET status="cancelled",cancel_reason=:reason,cancelled_by=:actor,cancelled_at=NOW(),requires_preparation_receipt=0,revision=revision+1,updated_at=NOW() WHERE id=:id')
             ->execute(['id'=>$id,'reason'=>$reason,'actor'=>inventory_issues_actor($user)]);
         $pdo->prepare('UPDATE inventory_issue_print_jobs SET status="cancelled",next_attempt_at=NULL,updated_at=NOW() WHERE issue_id=:id AND status IN ("pending","failed")')->execute(['id'=>$id]);
@@ -217,6 +217,15 @@ try {
         inventory_issues_lock_print_jobs($pdo, $id);
     }
     $originalIngredientIds = array_column($oldItems, 'ingredientId');
+    if($received && $existing && $issueDate!==(string)$existing['issue_date']) {
+        $lockedIds=$originalIngredientIds; sort($lockedIds,SORT_STRING);
+        foreach($lockedIds as $ingredientId) {
+            $lock=$pdo->prepare('SELECT id FROM ingredients WHERE id=:id AND store_id=:store FOR UPDATE');
+            $lock->execute(['id'=>$ingredientId,'store'=>$storeId]); $lock->fetch();
+            inventory_stock_require_open_date($pdo,$storeId,$ingredientId,(string)$existing['issue_date']);
+            inventory_stock_require_open_date($pdo,$storeId,$ingredientId,$issueDate);
+        }
+    }
     foreach ($normalized as $line) {
         if (!(int) $line['ingredient']['is_active'] && !in_array($line['ingredient']['id'], $originalIngredientIds, true)) {
             throw new RuntimeException('Không thể thêm nguyên liệu đã ngừng sử dụng vào phiếu xuất.');
@@ -236,7 +245,7 @@ try {
         $insertItem->execute(['issue' => $id, 'ingredient' => $ingredient['id'], 'code' => $ingredient['ingredient_code'], 'name' => $ingredient['ingredient_name'], 'unit' => $ingredient['purchase_unit'] ?: $ingredient['unit'], 'quantity' => $line['quantity'], 'base_quantity' => $line['baseQuantity'], 'note' => $line['note']]);
     }
     if ($status === 'completed') {
-        $snapshots = $received ? [] : inventory_issue_apply_corrected_stock($pdo, $storeId, $existing && $existing['status'] === 'completed' ? $oldItems : [], array_values($normalized));
+        $snapshots = $received ? [] : inventory_issue_apply_corrected_stock($pdo, $storeId, $existing && $existing['status'] === 'completed' ? $oldItems : [], array_values($normalized),$issueDate,$existing && $existing['status']==='completed'?(string)$existing['issue_date']:null);
         if ($received) {
             foreach ($oldItems as $item) $snapshots[$item['ingredientId']] = ['before'=>$item['stockBefore'], 'after'=>$item['stockAfter'], 'baseQuantity'=>$item['baseQuantity']];
         }
