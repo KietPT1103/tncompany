@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 
 const dir=mkdtempSync(join(tmpdir(),'inventory-as-of-'));
 const mocks=[
+  [/checks[\\/]inventoryCheckExport\.ts$/,`export async function exportInventoryCheck(report,lines){window.exported={report,lines}}`],
   [/context[\\/]StoreContext\.tsx$/,`export const useStore=()=>({storeId:'cafe'});`],
   [/context[\\/]AuthContext\.tsx$/,`export const useAuth=()=>({user:{role:'admin',permissions:[]}});`],
   [/components[\\/]RoleGuard\.tsx$/,`export default function Guard({children}){return children}`],
@@ -28,7 +29,10 @@ check('date picker requests historical day',window.calls.at(-1).stockDate==='202
 check('historical row displays 10',document.querySelector('tbody tr td:nth-child(4)').textContent==='10');
 check('historical direct adjustment hidden',!find('Adjust stock'));
 check('date header describes closing stock',document.body.textContent.includes('Tồn cuối ngày'));
-render(Checks);await pause();find('Mở nháp').click();await pause();
+render(Checks);await pause();find('Xuất Excel').click();await pause();
+check('saved export includes original date and all lines',window.exported?.report.date==='2026-11-30'&&window.exported.lines.length===1&&!window.exported.report.unsaved);
+find('Mở nháp').click();await pause();find('Xuất Excel phiếu').click();await pause();
+check('detail export labels live draft without saving it',window.exported?.report.unsaved===true&&window.exported.lines[0].actual===10&&!window.saved);
 find('Đối chiếu tồn máy').click();await pause();
 check('draft reconciliation requests original check day',window.calls.at(-1).stockDate==='2026-11-30');
 check('reconciliation keeps actual counted number',document.querySelector('input[aria-label="Tồn thực Milk"]').value==='10');
