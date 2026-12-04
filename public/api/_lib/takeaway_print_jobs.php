@@ -91,7 +91,7 @@ function takeaway_print_list(PDO $pdo,string $storeId,int $offset=0,string $bill
 
 function takeaway_print_claim(PDO $pdo,string $storeId,string $terminal,array $kinds): array
 {
-    $kinds=array_values(array_intersect(['receipt','label'],$kinds));
+    $kinds=array_values(array_intersect(['receipt','label','shift-slip'],$kinds));
     if(!$kinds) throw new DomainException('Chọn loại máy in trước khi nhận lệnh.');
     // Never automatically replay stale claims: the printer may already have received them.
     $pdo->prepare("UPDATE takeaway_print_jobs SET status='uncertain',error=?,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND status='printing' AND updated_at<?")

@@ -1,3 +1,4 @@
+import { printShiftSlip, usesShiftSlipPrinter } from "@/services/printShiftSlip";
 import { shiftHandoverReportHtml } from '@/features/stores/shiftHandoverReport';
 import { loadDailyReportData } from '@/services/dailyReportService';
 import { closedShiftHandoverHtml } from '@/features/stores/closedShiftHandover';
@@ -295,6 +296,7 @@ export default function CafePosPage() {
     .endsWith("@service.local");
   const isServerAccount = role === "server" || isServiceAccountEmail;
   const isBartenderAccount = role === "bartender";
+  const queueShiftSlips = usesShiftSlipPrinter(stores.find(store => store.id === storeId));
   const usesTakeawayPrintQueue = stores.some(store => store.id === storeId && store.isTakeAway && store.takeawayPrintingEnabled);
   const isCashierAccount = role === "user";
   const isRestaurantServer = isServerAccount && isHotpotStore;
@@ -2438,6 +2440,14 @@ export default function CafePosPage() {
     }
   };
 
+  const printClosedShift = async (id: string, html: string) => {
+    try {
+      await printShiftSlip(storeId, id, html, queueShiftSlips, printHtml);
+    } catch (error) {
+      alert(`Ca đã kết. Hãy kiểm tra hàng đợi máy in bill và dùng “Ca đã kết” nếu cần in lại. ${error instanceof Error ? error.message : ""}`);
+    }
+  };
+
   const handleCloseShiftAndPrint = async () => {
     if (!activeShift || !closeShiftSummary) return;
     if (closingCashInput.trim() === "") {
@@ -2468,7 +2478,7 @@ export default function CafePosPage() {
         setClosingCashInput('');
         setClosingNote('');
         setShowOpenShiftModal(true);
-        printHtml(takeawayShiftReportHtml(result.report));
+        await printClosedShift(activeShift.id, takeawayShiftReportHtml(result.report));
       } catch (error) { alert(error instanceof Error ? error.message : 'Không thể kết ca.'); }
       finally { setIsClosingShift(false); }
       return;
@@ -2584,7 +2594,7 @@ export default function CafePosPage() {
         handoverAmount, diffInfo, endOfDayHandover, endOfDayTransferNotes, finalClosingNote,
       });
 
-      printHtml(printHtmlContent);
+      await printClosedShift(activeShift.id, printHtmlContent);
 
       setShowCloseShiftModal(false);
       setCloseShiftSummary(null);
@@ -4807,13 +4817,13 @@ export default function CafePosPage() {
           <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl">
             <div className="border-b px-5 py-4">
               <ClosedShiftHistory key={`${storeId}:${user?.uid}`} storeId={storeId} onPrint={printHtml} onReprint={async report => {
-                if (report.reportFormat !== 'handover') { printHtml(takeawayShiftReportHtml(report)); return; }
+                if (report.reportFormat !== 'handover') { await printShiftSlip(storeId, report.shiftId, takeawayShiftReportHtml(report), queueShiftSlips, printHtml, true); return; }
                 const bills = await getBillsByShift(report.shiftId, report.storeId);
                 const totals = { drink: 0, bakery: 0 };
                 bills.filter(bill => bill.status !== 'cancelled').forEach(bill => {
                   (bill.items || []).forEach(item => { totals[getSoldProductKind(item.menuId, item.name || '')] += Number(item.quantity || 0); });
                 });
-                printHtml(closedShiftHandoverHtml(report, totals));
+                await printShiftSlip(storeId, report.shiftId, closedShiftHandoverHtml(report, totals), queueShiftSlips, printHtml, true);
               }} />
               <h3 className="text-xl font-bold text-slate-900">Mở ca làm việc</h3>
               <p className="mt-1 text-sm text-slate-500">

@@ -13,6 +13,7 @@ import {
   countBakeryForOverview,
   countCupsForOverview,
   orderOverviewShiftRevenueRows,
+  type OverviewCupProductCodes,
   type OverviewShiftRevenue,
 } from "./overviewShiftData";
 
@@ -37,7 +38,7 @@ export function buildOverviewShiftRevenueRows(
   shifts: CashierShift[],
   billsByShift: Record<string, Bill[]> = {},
   vouchersByShift: Record<string, CashVoucher[]> = {},
-  fallbackCupProductCodes: ReadonlySet<string> = new Set(),
+  fallbackCupProductCodes: OverviewCupProductCodes = new Set(),
 ): OverviewShiftRevenue[] {
   return orderOverviewShiftRevenueRows(shifts
     .map((shift) => {
@@ -63,7 +64,7 @@ export async function loadOverviewShiftRevenue(options: {
   storeId: string;
   startDate: Date;
   endDate: Date;
-  cupProductCodes?: ReadonlySet<string>;
+  cupProductCodes?: OverviewCupProductCodes;
   includeSingleShifts?: boolean;
 }) {
   const shiftTypes: ShiftType[] = options.includeSingleShifts
@@ -108,7 +109,7 @@ export async function loadOverviewWeeklyQuantity(options: {
   storeId: string;
   startDate: Date;
   endDate: Date;
-  cupProductCodes?: ReadonlySet<string>;
+  cupProductCodes?: OverviewCupProductCodes;
   bakeryProductCodes?: ReadonlySet<string>;
 }): Promise<OverviewWeeklyQuantityRow[]> {
   const shiftGroups = await Promise.all(

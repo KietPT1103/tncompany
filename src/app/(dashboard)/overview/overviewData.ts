@@ -1,3 +1,5 @@
+import { isOverviewCup, type OverviewCupProductCodes } from "../../../services/overviewShiftData.ts";
+
 export type OverviewBill = {
   id: string;
   shiftId?: string;
@@ -250,7 +252,7 @@ export function buildOverviewSnapshot(
   startDate: Date,
   endDate: Date,
   bakeryProductCodes: ReadonlySet<string> = new Set(),
-  cupProductCodes: ReadonlySet<string> = new Set(),
+  cupProductCodes: OverviewCupProductCodes = new Set(),
   businessDates?: ReadonlyMap<string, string>,
 ): OverviewSnapshot {
   const points = new Map<string, SalesPoint>();
@@ -299,11 +301,7 @@ export function buildOverviewSnapshot(
 
   completedBills.forEach((bill) => {
     const billCustomerCount = bill.items.reduce((total, item) => {
-      const isCup = item.countsAsCup === true
-        || (item.countsAsCup == null
-          && Boolean(item.menuId)
-          && cupProductCodes.has(item.menuId || ""));
-      if (!isCup) return total;
+      if (!isOverviewCup(item, cupProductCodes)) return total;
       const quantity = Number(item.quantity || 0);
       return total + (Number.isFinite(quantity) && quantity > 0 ? quantity : 0);
     }, 0);

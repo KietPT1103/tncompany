@@ -79,7 +79,10 @@ public sealed class MainForm:Form
     }
     Dictionary<string,string> AvailablePrinters() {
         var installed=PrinterSettings.InstalledPrinters.Cast<string>().ToHashSet();var result=new Dictionary<string,string>();
-        if(receipts.SelectedIndex>0 && installed.Contains(receipts.Text))result["receipt"]=receipts.Text;
+        if(receipts.SelectedIndex>0 && installed.Contains(receipts.Text)){
+            result["receipt"]=receipts.Text;
+            result["shift-slip"]=receipts.Text;
+        }
         if(labels.SelectedIndex>0 && installed.Contains(labels.Text))result["label"]=labels.Text;
         return result;
     }

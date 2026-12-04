@@ -488,7 +488,7 @@ export default function AdminSidebar({
           role="listbox"
           aria-label="Chọn khu vực"
           className={cn(
-            "absolute left-0 top-[calc(100%+8px)] z-50 max-h-[60vh] w-full overflow-y-auto animate-in rounded-lg bg-[#073D31] p-1.5 text-white shadow-[0_4px_8px_rgba(0,25,18,0.28)] ring-1 ring-white/15 duration-150 fade-in-0 zoom-in-95 motion-reduce:animate-none",
+            "admin-sidebar__store-list absolute left-0 top-[calc(100%+8px)] z-50 max-h-[60vh] w-full overflow-y-auto animate-in rounded-lg bg-[#073D31] p-1.5 text-white shadow-[0_4px_8px_rgba(0,25,18,0.28)] ring-1 ring-white/15 duration-150 fade-in-0 zoom-in-95 motion-reduce:animate-none",
             collapsed && "lg:left-[calc(100%+12px)] lg:top-0 lg:w-60",
           )}
         >

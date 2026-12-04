@@ -3,6 +3,8 @@ using System.Text.Json;
 
 void Check(bool value,string reason) { if(!value) throw new Exception(reason); }
 var fullRoll=new System.Drawing.RectangleF(0,0,315,980);
+var slip=TicketLayout.Lines(new Job("s","S1","shift-slip","pending",JsonDocument.Parse("""{"lines":[{"text":"Tiền mặt","value":"50.000 đ","bold":true}]}""").RootElement,""));
+Check(slip.Count==1 && slip[0].Text=="Tiền mặt" && slip[0].RightText=="50.000 đ" && slip[0].Bold,"shift slip renders the original report row on bill paper");
 var safeReceipt=ReceiptPrintBounds.Calculate(315,980,80,fullRoll);
 Check(safeReceipt.Width<=72*100f/25.4f && safeReceipt.Right<315,"80mm receipt fits 72mm print head even when driver reports full roll");
 var narrowClip=new System.Drawing.RectangleF(10,8,260,950);

@@ -10,6 +10,7 @@ import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {AccountEditorModal} from './src/features/accounts/account-management-ui';
 import {takeawayShiftReportHtml} from './src/features/stores/takeawayShiftReport';
+import {printShiftSlip,usesShiftSlipPrinter} from './src/services/printShiftSlip';
 import {isPreviousDayShift} from './src/lib/shiftDay';
 const checks=[];const check=(name,ok)=>{checks.push([name,!!ok]);if(!ok)throw new Error(name);};
 const wait=()=>new Promise(resolve=>setTimeout(resolve,150));
@@ -28,6 +29,15 @@ createRoot(document.getElementById('root')).render(<App/>);
  const summary={totalSales:500,cashSales:200,transferSales:300,incomeVouchers:0,expenseVouchers:0,expectedClosingCash:300};
  const report={storeName:'<Xe>',storeId:'cart',businessDate:'2026-11-12',shiftId:'s',shiftNumber:10,isFinalShift:true,openedAt:'2026-11-12 23:00:00',closedAt:'2026-11-13 01:00:00',openingCash:100,closingCash:300,cashierName:'A&B',note:'<script>bad</script>',summary,cycle:{...summary,shifts:Array.from({length:12},(_,i)=>({number:i+1,worked:i!==10,actualHandover:i===9?200:0})),expectedHandover:200,actualHandover:200,difference:0}};
  const html=takeawayShiftReportHtml(report);const doc=new DOMParser().parseFromString(html,'text/html');
+ const store={id:'cart-001', name:'Disco 1', isTakeAway:true, takeawayPrintingEnabled:true};
+ check('only Disco1 uses the bill helper for shift slips',usesShiftSlipPrinter(store) && !usesShiftSlipPrinter({...store,name:'Disco10'}) && !usesShiftSlipPrinter({...store,name:'Disco2'}) && !usesShiftSlipPrinter({...store,takeawayPrintingEnabled:false}));
+ let browserPrints=0;
+ await printShiftSlip('cart','s',html,true,()=>browserPrints++);
+ const job=window.queuedShift;
+ check('closing queues only the shift slip',browserPrints===0 && job.action==='shift-slip' && job.shiftId==='s' && job.storeId==='cart' && job.requestId===null);
+ check('receipt contains final shift totals and escaped note',job.lines.some(r=>r.text==='Doanh thu toàn ngày' && r.value==='500 đ') && job.lines.some(r=>r.text===report.note));
+ await printShiftSlip('cart','s',html,false,()=>browserPrints++);
+ check('store without helper retains browser print',browserPrints===1);
  check('final report covers business day and real close time',doc.body.textContent.includes('2026-11-12')&&doc.body.textContent.includes('2026-11-13 01:00:00')&&doc.body.textContent.includes('PHIẾU KẾT CA CUỐI NGÀY'));
  check('report prints dynamic slots beyond three',doc.body.textContent.includes('Ca 10')&&doc.body.textContent.includes('Ca 12')&&doc.body.textContent.includes('Ca 11 · Chưa phát sinh'));
  check('print escapes store cashier and notes',!doc.querySelector('script')&&doc.body.textContent.includes('<Xe>')&&doc.body.textContent.includes('A&B'));
@@ -38,6 +48,8 @@ const bundled = await build({
   stdin: { contents: fixture, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'iife', jsx: 'automatic',
   alias: { '@': resolve('src') }, define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
   plugins: [{ name: 'account-store-fixture', setup(builder) {
+    builder.onResolve({ filter: /^@\/lib\/api$/ }, () => ({ path: 'api', namespace: 'mock-print' }));
+    builder.onLoad({ filter: /.*/, namespace: 'mock-print' }, () => ({ contents: 'export const apiRequest=async(url,opts)=>{window.queuedShift=JSON.parse(opts.body);};' }));
     builder.onResolve({ filter: /context\/StoreContext$/ }, () => ({ path: 'stores', namespace: 'fixture' }));
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `export const useStore=()=>({stores:[{id:'cart',name:'Xe',isActive:true,isTakeAway:true,takeawayShiftEnabled:true,takeawayShiftCount:12,takeawayFinalShift:10}]});`, loader: 'js' }));
   } }],

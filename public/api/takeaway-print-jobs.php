@@ -21,6 +21,30 @@ if($method==='GET') {
 try {
     $id=trim((string)($body['id']??''));
     $action=(string)($body['action']??'');
+    if ($action === 'shift-slip') {
+        require_once __DIR__.'/_lib/takeaway_shifts.php';
+        $disco1 = preg_match('/^disco[ _-]*1$/iD', trim($storeId)) || preg_match('/^disco[ _-]*1$/iD', trim($store['name']));
+        if (!$disco1) throw new DomainException('In phiếu kết ca qua máy bill chỉ áp dụng tại Disco1.');
+        if (!$store['takeawayPrintingEnabled']) throw new DomainException('Quầy chưa bật máy in takeaway.');
+        $shiftId = (string)($body['shiftId'] ?? '');
+        try {
+            $shift = takeaway_shift_row(db(), $storeId, $shiftId);
+            takeaway_shift_owner($shift, $user);
+        } catch (ShiftManagementError $error) { respond_error($error->getMessage(), $error->status); }
+        if ($shift['status'] !== 'closed') throw new DomainException('Ca chưa kết thúc.');
+        $lines = $body['lines'] ?? null;
+        if (!is_array($lines) || !$lines || !array_is_list($lines) || count($lines) > 1000) throw new DomainException('Nội dung phiếu kết ca không hợp lệ.');
+        foreach ($lines as $line) {
+            if (!is_array($line) || !is_string($line['text'] ?? null) || !is_string($line['value'] ?? null) || !is_bool($line['bold'] ?? null)) throw new DomainException('Dòng phiếu kết ca không hợp lệ.');
+        }
+        $key = 'shift:'.$shiftId.':'.$shift['closed_at'];
+        if (isset($body['requestId'])) {
+            if (!preg_match('/^[A-Za-z0-9_-]{16,64}$/D', $body['requestId'])) throw new DomainException('Mã in lại không hợp lệ.');
+            $key .= ':'.$body['requestId'];
+        }
+        takeaway_print_insert(db(), $storeId, $shiftId, $key, 'shift-slip', ['lines'=>$lines,'reprint'=>isset($body['requestId'])]);
+        respond_ok(['queued'=>true]);
+    }
     if($action==='claim') {
         if(!$store['takeawayPrintingEnabled'] || !$store['isActive'] || $store['deletedAt']!==null) respond_ok(['item'=>null]);
         $terminal=mb_substr(trim((string)($body['terminalName']??'')),0,255);

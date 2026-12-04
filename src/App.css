@@ -35,24 +35,29 @@ a {
   );
 }
 
+.admin-sidebar__store-list {
+  --sidebar-scroll-thumb: var(--sidebar-gold);
+  --sidebar-scroll-thumb-hover: var(--sidebar-gold-soft);
+}
+
 @supports (-moz-appearance: none) {
-  .admin-sidebar > nav {
-    scrollbar-color: rgba(246, 200, 95, 0.42) transparent;
+  :is(.admin-sidebar > nav, .admin-sidebar__store-list) {
+    scrollbar-color: var(--sidebar-scroll-thumb, rgba(246, 200, 95, 0.42)) transparent;
     scrollbar-width: thin;
   }
 }
 
-.admin-sidebar > nav::-webkit-scrollbar {
+:is(.admin-sidebar > nav, .admin-sidebar__store-list)::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
-.admin-sidebar > nav::-webkit-scrollbar-button,
-.admin-sidebar > nav::-webkit-scrollbar-button:single-button,
-.admin-sidebar > nav::-webkit-scrollbar-button:vertical:decrement,
-.admin-sidebar > nav::-webkit-scrollbar-button:vertical:increment,
-.admin-sidebar > nav::-webkit-scrollbar-button:horizontal:decrement,
-.admin-sidebar > nav::-webkit-scrollbar-button:horizontal:increment {
+:is(.admin-sidebar > nav, .admin-sidebar__store-list)::-webkit-scrollbar-button,
+:is(.admin-sidebar > nav, .admin-sidebar__store-list)::-webkit-scrollbar-button:single-button,
+:is(.admin-sidebar > nav, .admin-sidebar__store-list)::-webkit-scrollbar-button:vertical:decrement,
+:is(.admin-sidebar > nav, .admin-sidebar__store-list)::-webkit-scrollbar-button:vertical:increment,
+:is(.admin-sidebar > nav, .admin-sidebar__store-list)::-webkit-scrollbar-button:horizontal:decrement,
+:is(.admin-sidebar > nav, .admin-sidebar__store-list)::-webkit-scrollbar-button:horizontal:increment {
   display: none !important;
   width: 0 !important;
   min-width: 0 !important;
@@ -63,20 +68,20 @@ a {
   -webkit-appearance: none;
 }
 
-.admin-sidebar > nav::-webkit-scrollbar-track {
+:is(.admin-sidebar > nav, .admin-sidebar__store-list)::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.admin-sidebar > nav::-webkit-scrollbar-thumb {
+:is(.admin-sidebar > nav, .admin-sidebar__store-list)::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(246, 200, 95, 0.42);
+  background: var(--sidebar-scroll-thumb, rgba(246, 200, 95, 0.42));
 }
 
-.admin-sidebar > nav::-webkit-scrollbar-thumb:hover {
-  background: rgba(246, 200, 95, 0.68);
+:is(.admin-sidebar > nav, .admin-sidebar__store-list)::-webkit-scrollbar-thumb:hover {
+  background: var(--sidebar-scroll-thumb-hover, rgba(246, 200, 95, 0.68));
 }
 
-.admin-sidebar > nav::-webkit-scrollbar-corner {
+:is(.admin-sidebar > nav, .admin-sidebar__store-list)::-webkit-scrollbar-corner {
   background: transparent;
 }
 
