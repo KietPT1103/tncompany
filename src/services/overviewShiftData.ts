@@ -31,6 +31,20 @@ export type OverviewCupBill = {
   }>;
 };
 
+export type OverviewCupProductCodes = ReadonlySet<string> & {
+  correctedCodes?: ReadonlySet<string>;
+};
+
+export function isOverviewCup(
+  item: { menuId?: string; countsAsCup?: boolean | null },
+  productCodes: OverviewCupProductCodes,
+): boolean {
+  const code = item.menuId || "";
+  if (item.countsAsCup === true) return true;
+  if (item.countsAsCup === false) return productCodes.correctedCodes?.has(code) === true;
+  return productCodes.has(code);
+}
+
 export type OverviewShiftRevenue = {
   shift: OverviewShiftData;
   summary: OverviewShiftSummary;
@@ -46,7 +60,7 @@ export const getShiftLabel = (shiftType: OverviewShiftData["shiftType"]) => {
 
 export function countCupsForOverview(
   bills: OverviewCupBill[],
-  fallbackCupProductCodes: ReadonlySet<string> = new Set(),
+  fallbackCupProductCodes: OverviewCupProductCodes = new Set(),
   excludedProductCodes: ReadonlySet<string> = new Set(),
 ): number {
   return bills
@@ -55,10 +69,7 @@ export function countCupsForOverview(
     .filter((item) => {
       const menuId = item.menuId || "";
       if (menuId && excludedProductCodes.has(menuId)) return false;
-      return item.countsAsCup === true
-        || (item.countsAsCup == null
-          && Boolean(menuId)
-          && fallbackCupProductCodes.has(menuId));
+      return isOverviewCup(item, fallbackCupProductCodes);
     })
     .reduce((total, item) => {
       const quantity = Number(item.quantity || 0);

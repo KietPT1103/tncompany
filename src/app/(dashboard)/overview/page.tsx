@@ -10,6 +10,8 @@ import { getCategories, type Category } from "@/services/categoryService";
 import { useStore } from "@/context/StoreContext";
 import OverviewKpiBand from "./OverviewKpiBand";
 import OverviewSalesChart from "./OverviewSalesChart";
+import { getCupProductCodes } from "./overviewCupProducts";
+import type { OverviewCupProductCodes } from "@/services/overviewShiftData";
 import OverviewTables from "./OverviewTables";
 import OverviewShiftRevenue from "./OverviewShiftRevenue";
 import OverviewWeeklyQuantity from "@/components/OverviewWeeklyQuantity";
@@ -79,32 +81,9 @@ const getConfiguredBakeryProductCodes = (products: Product[], categories: Catego
   }).map((product) => product.product_code));
 };
 
-const legacyNonDrinkCategoryPrefixes = ["banh", "topping", "do an", "mon an", "thuc an"];
-
-const getCupProductCodes = (products: Product[], categories: Category[]) => {
-  const categoriesById = new Map(categories.map((category) => [category.id, category]));
-  const categoriesByName = new Map(
-    categories.map((category) => [normalizeCategory(category.name), category]),
-  );
-
-  return new Set(products.filter((product) => {
-    const categoryValue = product.categoryName || product.category || "";
-    const category = categoriesById.get(product.category || "")
-      || categoriesByName.get(normalizeCategory(categoryValue));
-    if (category?.isCupCountConfigured === true) {
-      return category.countsAsCup === true;
-    }
-
-    const categoryName = normalizeCategory(category?.name || categoryValue);
-    if (!categoryName) return false;
-    return !legacyNonDrinkCategoryPrefixes.some(
-      (prefix) => categoryName === prefix || categoryName.startsWith(`${prefix} `),
-    );
-  }).map((product) => product.product_code));
-};
-
 export default function OverviewPage() {
   const { storeId, storeName, stores } = useStore();
+  const isDiscoOne = [storeId, storeName].some(value => /^disco[ _-]*1$/i.test(value.trim()));
   const includeSingleShifts = stores.some(store => store.id === storeId && store.isTakeAway && store.takeawayShiftEnabled);
   const [rangePreset, setRangePreset] = useState<OverviewRangePreset>("today");
   const [customRange, setCustomRange] = useState<OverviewCustomRange>({ startDate: new Date(), endDate: new Date() });
@@ -129,7 +108,8 @@ export default function OverviewPage() {
   const [shiftLoading, setShiftLoading] = useState(true);
   const [shiftError, setShiftError] = useState("");
   const [shiftRealtimeState, setShiftRealtimeState] = useState<RealtimeState>("connecting");
-  const [cupProductCodes, setCupProductCodes] = useState<ReadonlySet<string> | null>(null);
+  const [cupCatalog, setCupCatalog] = useState<{ storeId: string; codes: OverviewCupProductCodes } | null>(null);
+  const cupProductCodes = cupCatalog?.storeId === storeId ? cupCatalog.codes : null;
   const [bakeryProductCodes, setBakeryProductCodes] = useState<ReadonlySet<string> | null>(null);
   const [weeklyQuantity, setWeeklyQuantity] = useState<OverviewWeeklyQuantityRow[]>([]);
   const [weeklyQuantityLoading, setWeeklyQuantityLoading] = useState(true);
@@ -149,7 +129,7 @@ export default function OverviewPage() {
         getAllProducts(storeId),
         getCategories(storeId),
       ]);
-      const cups = getCupProductCodes(products, categories);
+      const cups = getCupProductCodes(products, categories, isDiscoOne);
       const shifts = await loadOverviewShiftRevenue({ ...options, cupProductCodes: cups, includeSingleShifts });
       const [{ buildOverviewRangeWorkbook, writeOverviewRangeWorkbook }, { downloadExcelBuffer }] = await Promise.all([
         import("./overviewExcelExport"),
@@ -169,7 +149,6 @@ export default function OverviewPage() {
   };
 
   useEffect(() => {
-    setCupProductCodes(null);
     setBakeryProductCodes(null);
   }, [storeId]);
 
@@ -184,7 +163,7 @@ export default function OverviewPage() {
         getCategories(storeId).catch(() => [] as Category[]),
       ]);
       const bakeryProductCodes = getBakeryProductCodes(products, categories);
-      const nextCupProductCodes = getCupProductCodes(products, categories);
+      const nextCupProductCodes = getCupProductCodes(products, categories, isDiscoOne);
       const nextConfiguredBakeryProductCodes = getConfiguredBakeryProductCodes(products, categories);
       const { bills, vouchers, businessDates } = report;
       return {
@@ -208,7 +187,7 @@ export default function OverviewPage() {
         ),
         voucherTotals: calculateOverviewVoucherTotals(vouchers, ranges.startDate, ranges.endDate, businessDates),
       };
-  }, [ranges, storeId]);
+  }, [ranges, storeId, isDiscoOne]);
 
   useEffect(() => {
     if (!storeId) return;
@@ -222,7 +201,7 @@ export default function OverviewPage() {
         setSnapshot(result.snapshot);
         setPreviousSnapshot(result.previousSnapshot);
         setVoucherTotals(result.voucherTotals);
-        setCupProductCodes(result.cupProductCodes);
+        setCupCatalog({ storeId, codes: result.cupProductCodes });
         setBakeryProductCodes(result.bakeryProductCodes);
         setLastUpdatedAt(new Date());
         setLoading(false);

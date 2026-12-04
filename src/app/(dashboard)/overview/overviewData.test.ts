@@ -7,9 +7,65 @@ import {
   getOverviewDateRanges,
   getOverviewComparisonLabel,
 } from "./overviewData.ts";
+import { getCupProductCodes } from "./overviewCupProducts.ts";
+import { countCupsForOverview } from "../../../services/overviewShiftData.ts";
 
 const timestamp = (value: string) => ({
   seconds: Math.floor(new Date(value).getTime() / 1000),
+});
+
+test("Disco 1 counts uncategorized drinks on completed bills across overview and shift reports", () => {
+  const products = [
+    { product_code: "OL", product_name: "Olong Sữa Quế Hoa" },
+    { product_code: "TRA", product_name: "Trà Xoài Hồng Bì" },
+    { product_code: "TOP", product_name: "Topping Thạch Dừa" },
+    { product_code: "MIX", product_name: "Món theo mùa", unit: "Ly" },
+    { product_code: "OFF", product_name: "Lục Trà", category: "excluded" },
+  ].map(product => ({ ...product, price: 35000, cost: null, has_cost: false }));
+  const categories = [{ id: "excluded", name: "Khác", isCupCountConfigured: true, countsAsCup: false }];
+  const codes = getCupProductCodes(products, categories, true);
+  assert.deepEqual([...codes], ["OL", "TRA", "MIX"]);
+  assert.equal(getCupProductCodes(products, categories, false).size, 0);
+  const bill = {
+    id: "completed", status: "completed" as const, total: 105000,
+    createdAt: timestamp("2026-12-04T12:00:00+07:00"),
+    items: products.map(product => ({
+      menuId: product.product_code, name: product.product_name, quantity: 1, lineTotal: 35000,
+      countsAsCup: product.product_code === "MIX" ? false : null,
+    })),
+  };
+  const bills = [bill, { ...bill, id: "void", status: "cancelled" as const }];
+  const snapshot = buildOverviewSnapshot(bills, new Date("2026-12-04T00:00:00+07:00"),
+    new Date("2026-12-04T23:59:59+07:00"), new Set(), codes);
+  assert.equal(snapshot.cupCount, 2);
+  assert.equal(countCupsForOverview(bills, codes), 2);
+});
+
+test("Disco 1 uses the enabled drink category for historical exclusions", () => {
+  const categories = [
+    { id: "tea", name: "Trà", isCupCountConfigured: true, countsAsCup: true },
+    { id: "topping", name: "Topping", isCupCountConfigured: true, countsAsCup: false },
+  ];
+  const products = [
+    { product_code: "TEA", product_name: "Olong Sữa Quế Hoa", category: "tea" },
+    { product_code: "TOP", product_name: "Topping Thạch Dừa", category: "topping" },
+  ].map(product => ({ ...product, price: 35000, cost: null, has_cost: false }));
+  const completed = {
+    id: "old-bill", status: "completed" as const, total: 385000,
+    createdAt: timestamp("2026-12-04T10:00:00+07:00"),
+    items: [
+      { menuId: "TEA", name: "Olong Sữa Quế Hoa", quantity: 11, lineTotal: 385000, countsAsCup: false },
+      { menuId: "TOP", name: "Topping Thạch Dừa", quantity: 5, lineTotal: 0, countsAsCup: false },
+    ],
+  };
+  const bills = [completed, { ...completed, id: "cancelled", status: "cancelled" as const }];
+  const codes = getCupProductCodes(products, categories, true);
+  const snapshot = buildOverviewSnapshot(bills, new Date("2026-12-04T00:00:00+07:00"),
+    new Date("2026-12-04T23:59:59+07:00"), new Set(), codes);
+  assert.equal(snapshot.cupCount, 11);
+  assert.equal(snapshot.totalRevenue, 385000);
+  assert.equal(countCupsForOverview(bills, codes), 11);
+  assert.equal(countCupsForOverview(bills, getCupProductCodes(products, categories, false)), 0);
 });
 
 test('business day includes overnight bills and excludes bills from previous shifts', () => {
