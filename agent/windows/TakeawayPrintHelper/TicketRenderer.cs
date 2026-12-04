@@ -66,9 +66,13 @@ public static class TicketRenderer
         using var badgeFont=Fit(g,brand.RightText,badge,7,5,true);
         var bodyTop=bounds.Top+headerHeight+7;
         var footerTop=bounds.Bottom-footerHeight;
-        var titleHeight=(footerTop-bodyTop-4)*(note is null?1:.58f);
+        var bodyHeight=footerTop-bodyTop-4;
+        // Keep the name compact and give the note all unused name space.
+        var titleHeight=bodyHeight*(note is null?1:.5f);
         var titleRect=new RectangleF(bounds.Left,bodyTop,bounds.Width,titleHeight);
-        using var titleFont=Fit(g,title.Text,titleRect,12,8.5f,true);
+        using var titleFont=Fit(g,title.Text,titleRect,10,7,true);
+        titleHeight=Math.Min(titleHeight,TextHeight(g,title.Text,titleFont,bounds.Width));
+        titleRect.Height=titleHeight;
         var noteRect=new RectangleF(bounds.Left,bodyTop+titleHeight+2,bounds.Width,Math.Max(1,footerTop-bodyTop-titleHeight-4));
         using var noteFont=note is null?null:Fit(g,note.Text,noteRect,8,6,false);
         var footerText=footer.Text+(footer.RightText==""?"":"\n"+footer.RightText);

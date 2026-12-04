@@ -39,6 +39,19 @@ Check(styledBill.Any(x=>x.Text=="Tổng tiền hàng:" && x.RightText=="50.000 �
 Check(styledBill.Any(x=>x.Text=="Tổng cộng:" && x.RightText=="45.000 đ"),"net total preserved");
 Check(!styledBill.Any(x=>x.Text.Contains("ongquanxincamon") || x.Text.Contains("0772")),"no cafe contact or wifi copied to another store");
 Check(lines.Any(x=>x.Style==TicketStyle.LabelTitle && x.Text=="Trà đào"),"label emphasizes product name");
+foreach(var tableName in new[]{"T1","Bàn T1"}) {
+    var tableDocument=JsonSerializer.SerializeToElement(new {storeName="Xe",bill=new {id="B2",tableNumber=tableName},item=new {name="Trà đào",note="Ít đá"},labelNumber=1,labelTotal=1});
+    var tableLines=TicketLayout.Lines(new Job("table","B2","label","pending",tableDocument,""));
+    Check(tableLines.Any(row=>row.Style==TicketStyle.LabelFooter && row.Text=="T1 · #B2"),"label displays table name without table prefix");
+}
+// Cup notes must retain their own space on the standard 50x30mm label.
+var notedLabel=TicketLayout.Lines(new Job("note","B2","label","pending",JsonDocument.Parse("""{"storeName":"Xe","bill":{"id":"B2"},"item":{"name":"Trà sữa trân châu","note":"Ít đá, 30% đường, không trân châu, để riêng topping và nắp ly, khách mang đi xa, không thêm sữa"},"labelNumber":1,"labelTotal":1}""").RootElement,""));
+using(var labelProbe=new System.Drawing.Bitmap(600,360)) {
+    labelProbe.SetResolution(100,100);
+    using var labelGraphics=System.Drawing.Graphics.FromImage(labelProbe);
+    var tableNote=notedLabel.Select(row=>row.Style==TicketStyle.LabelFooter?row with {Text="T1 · #B2",RightText="04/12/2026 15:00"}:row).ToList();
+    TicketRenderer.DrawLabel(labelGraphics,new System.Drawing.RectangleF(6,6,184,106),tableNote);
+}
 var failingJournal=new BrokenJournal();var before=printer.Calls;api.Job=job;
 try {await new Worker(api,printer,failingJournal).OnceAsync(new Dictionary<string,string>{{"label","LABEL"}});} catch(IOException) {}
 Check(printer.Calls==before,"journal failure must never send anything to printer");
@@ -65,7 +78,8 @@ if(args.Length==2 && args[0]=="--preview") {
     using(var graphics=System.Drawing.Graphics.FromImage(image)) {graphics.Clear(System.Drawing.Color.White);graphics.ScaleTransform(3,3);float y=12;for(var i=0;i<styledBill.Count;i++){TicketRenderer.DrawRow(graphics,styledBill[i],new System.Drawing.RectangleF(12,y,content,heights[i]));y+=heights[i];}}
     image.SetResolution(300,300);image.Save(Path.Combine(args[1],"bill-80mm.png"));
     using var labelImage=new System.Drawing.Bitmap((int)Math.Ceiling(50*300f/25.4f),(int)Math.Ceiling(30*300f/25.4f));labelImage.SetResolution(100,100);
-    using(var graphics=System.Drawing.Graphics.FromImage(labelImage)){graphics.Clear(System.Drawing.Color.White);graphics.ScaleTransform(3,3);TicketRenderer.DrawLabel(graphics,new System.Drawing.RectangleF(5,5,50*100f/25.4f-10,30*100f/25.4f-10),lines);}
+    var previewLabel=notedLabel.Select(row=>row.Style==TicketStyle.LabelFooter?row with {Text="T1 · #B2",RightText="04/12/2026 15:00"}:row).ToList();
+    using(var graphics=System.Drawing.Graphics.FromImage(labelImage)){graphics.Clear(System.Drawing.Color.White);graphics.ScaleTransform(3,3);TicketRenderer.DrawLabel(graphics,new System.Drawing.RectangleF(6,6,184,106),previewLabel);}
     labelImage.SetResolution(300,300);labelImage.Save(Path.Combine(args[1],"tem-50x30mm.png"));
     Console.WriteLine("Rendered bill and label preview");
 }

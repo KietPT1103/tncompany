@@ -25,7 +25,11 @@ public static class TicketLayout
             lines.Add(new(brand,true,TicketStyle.LabelBrand,$"{Text(d,"labelNumber")}/{Text(d,"labelTotal")}"));
             lines.Add(new(Text(item,"name"),true,TicketStyle.LabelTitle));
             if(Text(item,"note")!="")lines.Add(new(Text(item,"note"),true,TicketStyle.LabelNote));
-            lines.Add(new((reprint?"IN LẠI · ":"")+"#"+Text(b,"id"),false,TicketStyle.LabelFooter,Created(b)));
+            var labelTable=Text(b,"tableNumber").Trim();
+            if(labelTable.StartsWith("Bàn ",StringComparison.OrdinalIgnoreCase))labelTable=labelTable[4..].Trim();
+            var tablePrefix=labelTable=="" || labelTable.StartsWith("__takeaway",StringComparison.OrdinalIgnoreCase)
+                ? "" : labelTable+" · ";
+            lines.Add(new((reprint?"IN LẠI · ":"")+tablePrefix+"#"+Text(b,"id"),false,TicketStyle.LabelFooter,Created(b)));
             return lines;
         }
         lines.Add(new(brand,true,TicketStyle.Brand));
