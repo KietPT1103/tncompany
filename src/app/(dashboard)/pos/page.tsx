@@ -76,7 +76,7 @@ import TakeawayPrintQueue from "@/features/stores/TakeawayPrintQueue";
 import ClosedShiftHistory from '@/features/stores/ClosedShiftHistory';
 import { takeawayShiftReportHtml } from '@/features/stores/takeawayShiftReport';
 import { takeawayReprintMode } from "@/services/takeawayReprintService";
-import { supportsCashierShifts } from "@/lib/cashierShiftPolicy";
+import { supportsCashierShifts, parseOpeningCash } from "@/lib/cashierShiftPolicy";
 import { normalizeSearchText } from "@/lib/utils";
 import { businessDate, isPreviousDayShift, hasShiftAcknowledgement, acknowledgePreviousDayShift, shiftAcknowledgementKey } from "@/lib/shiftDay";
 import { getOrCreatePosDevice, PosDeviceIdentity } from "@/lib/posDevice";
@@ -303,6 +303,7 @@ export default function CafePosPage() {
   const isShiftEnabledForUser = isShiftEnabledStore && isCashierAccount;
   const usesThreeShiftByAccount = THREE_SHIFT_STORES.has(storeId);
   const usesTakeawayShifts = stores.some(store => store.id === storeId && store.isTakeAway && store.takeawayShiftEnabled);
+  const allowsZeroOpeningCash = stores.some(store => store.id === storeId && store.isTakeAway);
   const assignedTakeawayShift = user?.takeawayShiftAssignments?.[storeId];
   const posTitle = isBartenderAccount
     ? "Bấm bill tại quầy pha chế"
@@ -2351,9 +2352,9 @@ export default function CafePosPage() {
       alert("Mô hình này yêu cầu đăng nhập bằng tài khoản được gán Ca 1/2/3.");
       return;
     }
-    const openingCash = parseMoney(openingCashInput);
-    if (openingCashInput.trim() === "" || openingCash <= 0) {
-      alert("Vui lòng nhập tiền mặt đầu ca lớn hơn 0.");
+    const openingCash = parseOpeningCash(openingCashInput, allowsZeroOpeningCash);
+    if (openingCash === null) {
+      alert(allowsZeroOpeningCash ? "Vui lòng nhập tiền mặt đầu ca từ 0 trở lên." : "Vui lòng nhập tiền mặt đầu ca lớn hơn 0.");
       return;
     }
 
@@ -4846,7 +4847,7 @@ export default function CafePosPage() {
               )}
               <Input
                 label="Tiền mặt đầu ca *"
-                value={formatMoneyInput(openingCashInput)}
+                value={parseOpeningCash(openingCashInput, true) === 0 ? "0" : formatMoneyInput(openingCashInput)}
                 onChange={(e) => setOpeningCashInput(e.target.value)}
                 placeholder="Nhập tiền đầu ca"
                 inputMode="numeric"
@@ -4872,7 +4873,7 @@ export default function CafePosPage() {
                 className="bg-sky-600 hover:bg-sky-700"
                 onClick={handleOpenShift}
                 isLoading={isOpeningShift || isLoadingShift}
-                disabled={!deviceIdentity?.id || parseMoney(openingCashInput) <= 0}
+                disabled={!deviceIdentity?.id || parseOpeningCash(openingCashInput, allowsZeroOpeningCash) === null}
               >
                 Mở ca
               </Button>

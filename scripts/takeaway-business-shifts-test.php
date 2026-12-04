@@ -56,4 +56,8 @@ check(!cash_transfers_same_business_day($p,takeaway_shift_row($p,'cart',$id2),ta
 $one=takeaway_shift_open($p,'other','u1','One',$input,'2026-11-13 03:00:00');
 $oneBody=['closingCash'=>100,'summary'=>takeaway_shift_summary($one['item'])];
 check(takeaway_shift_close($p,'other',$one['item']['id'],['role'=>'user','id'=>'u1'],$oneBody,'2026-11-13 04:00:00')['report']['isFinalShift'], 'One-slot store closes its cycle');
+$zero=takeaway_shift_open($p,'other','u1','One',['openingCash'=>0,'deviceId'=>'zero-device'],'2026-11-14 08:00:00');
+check((float)$zero['item']['opening_cash']===0.0,'Takeaway persists an explicit zero opening balance');
+$zeroClose=takeaway_shift_close($p,'other',$zero['item']['id'],['role'=>'user','id'=>'u1'],['closingCash'=>0,'summary'=>takeaway_shift_summary($zero['item'])],'2026-11-14 09:00:00');
+check($zeroClose['report']['openingCash']===0.0 && $zeroClose['report']['closingCash']===0.0,'Zero-balance takeaway shift closes and reports correctly');
 echo "PASS takeaway cycles: overnight totals, assigned slots, final close, ownership, replay, missing/open slots and immutable reprint\n";

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/takeaway-business-shifts-test.php';
+require_once __DIR__.'/../public/api/_lib/revenue_sheet_sync.php';
 class EndpointResult extends RuntimeException {
     public function __construct(public int $status,public array $data) {}
 }

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/shift-management-test.php';
 require_once __DIR__.'/../public/api/_lib/takeaway_shifts.php';
+require_once __DIR__.'/../public/api/_lib/revenue_sheet_sync.php';
 $pdo->exec("CREATE TABLE stores(id TEXT PRIMARY KEY,is_active INTEGER,deleted_at TEXT,takeaway_shift_enabled INTEGER); INSERT INTO stores VALUES('cafe',1,NULL,0)");
 function stores_find($database,string $store): array { return ['id'=>$store,'takeawayShiftEnabled'=>false,'isTakeAway'=>false]; }
 class ShiftTestResponse extends RuntimeException {

@@ -87,6 +87,7 @@ const navGroups: NavGroup[] = [
     key: "administration", label: "Quản trị", icon: Settings,
     items: [
       { href: "/outside-expenses", label: "Liên kết sheet chi", icon: FileSpreadsheet, roles: ["admin"] },
+      { href: "/revenue-sheets", label: "Sheet doanh thu", icon: FileSpreadsheet, roles: ["admin"] },
       { href: "/activity-logs", label: "Nhật ký máy", icon: Activity, permission: "activity_logs.access" },
       { href: "/accounts", label: "Tài khoản", icon: KeyRound, permission: "accounts.access" },
       { href: "/stores", label: "Quản lý quầy", icon: Store, roles: ["admin"] },

@@ -12,6 +12,7 @@ require_once __DIR__ . '/_lib/shift_management.php';
 require_once __DIR__ . '/_lib/takeaway_shifts.php';
 require_once __DIR__ . '/_lib/shift_closing_reports.php';
 require_once __DIR__ . '/_lib/cash_transfers.php';
+require_once __DIR__ . '/_lib/revenue_sheet_sync.php';
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $resource = strtolower(trim((string) ($_GET['resource'] ?? '')));
@@ -1227,12 +1228,12 @@ if ($method === 'POST' && $resource === 'shifts') {
     if ($cashierUid === '' || $deviceId === '') {
         respond_error('Thiếu thông tin tài khoản hoặc thiết bị mở ca', 422);
     }
-    if (!array_key_exists('openingCash', $body) || !is_numeric($body['openingCash']) || (float) $body['openingCash'] <= 0) {
-        respond_error('Tiền mặt đầu ca phải lớn hơn 0', 422);
+    $storeConfig=stores_find(db(),$storeId);
+    if (!opening_cash_valid($body['openingCash'] ?? null, !empty($storeConfig['isTakeAway']))) {
+        respond_error(!empty($storeConfig['isTakeAway']) ? 'Tiền mặt đầu ca phải từ 0 trở lên' : 'Tiền mặt đầu ca phải lớn hơn 0', 422);
     }
     $openingCash = (float) $body['openingCash'];
 
-    $storeConfig=stores_find(db(),$storeId);
     if (!empty($storeConfig['isTakeAway']) && !empty($storeConfig['takeawayShiftEnabled'])) {
         if ($cashierUid !== (string)$user['id']) respond_error('Chỉ được mở ca được phân cho tài khoản hiện tại.',403);
         try {
@@ -1327,6 +1328,7 @@ if ($method === 'PATCH' && $resource === 'shifts') {
         try {
             if (isset($body['expectedOpenedAt'])) $body['expectedOpenedAt']=pos_mysql_datetime($body['expectedOpenedAt']);
             $result=takeaway_shift_close(db(),$posStoreId,$id,$user,$body);
+            revsheet_queue_closed_shift(db(),$posStoreId,$id);
             realtime_publish($posStoreId,'shifts-updated',['id'=>$id,'action'=>'closed']);
             respond_ok(['updated'=>true]+$result);
         } catch (ShiftManagementError $e) { respond_error($e->getMessage(),$e->status); }
@@ -1353,6 +1355,7 @@ if ($method === 'PATCH' && $resource === 'shifts') {
         if (db()->inTransaction()) db()->rollBack();
         throw $error;
     }
+    revsheet_queue_closed_shift(db(),$posStoreId,$id);
     realtime_publish($posStoreId,'shifts-updated',['id'=>$id,'action'=>'closed']);
     respond_ok(['updated'=>true]);
 }

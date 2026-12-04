@@ -4,6 +4,7 @@ import RevenuePage from "./features/revenue/RevenuePage";
 import RevenueLinkPage from "./features/revenue/RevenueLinkPage";
 import OutsideExpensesPage from "./features/outside-expenses/OutsideExpensesPage";
 import StoresPage from "./features/stores/StoresPage";
+import RevenueSheetsPage from "./features/revenue-sheets/RevenueSheetsPage";
 import StoreSalesGuard from "./components/StoreSalesGuard";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { pages } from "./data/siteData";
@@ -242,6 +243,7 @@ export function App() {
                 <Route path="employees" element={<EmployeesPage />} />
                 <Route path="outside-expenses" element={<OutsideExpensesPage />} />
                 <Route path="stores" element={<StoresPage />} />
+                <Route path="revenue-sheets" element={<RevenueSheetsPage />} />
               </Route>
               <Route path="bills" element={<BillsPage />} />
               <Route path="payroll-estimate" element={<SalaryEstimatePage />} />

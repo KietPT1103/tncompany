@@ -37,6 +37,7 @@ type DateRangePickerProps = {
   hideLabel?: boolean;
   summary?: string;
   openTriggerClassName?: string;
+  wrapDates?: boolean;
 };
 
 type PickerPosition = {
@@ -59,6 +60,7 @@ export function DateRangePicker({
   hideLabel = false,
   summary,
   openTriggerClassName,
+  wrapDates = false,
 }: DateRangePickerProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -323,24 +325,19 @@ export function DateRangePicker({
         className={cn(
           "flex h-11 w-full min-w-0 items-center gap-2.5 rounded-md border border-slate-300 bg-slate-50 px-3 text-left text-sm transition-[background-color,border-color,box-shadow] duration-150 hover:border-emerald-500 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/20 disabled:cursor-not-allowed disabled:opacity-50 sm:h-10",
           open && "border-emerald-600 bg-white ring-2 ring-emerald-600/15",
+          wrapDates && "h-auto min-h-11 py-2 sm:h-auto",
           triggerClassName,
           open && openTriggerClassName,
         )}
       >
-        <span id={valueId} className="min-w-0 flex-1 truncate tabular-nums">
+        <span id={valueId} className={cn("min-w-0 flex-1 tabular-nums", wrapDates ? "flex flex-wrap items-center gap-x-2 gap-y-1" : "truncate")}>
           {summary ? (
             <span className="font-medium text-emerald-900">{summary}</span>
           ) : (
             <>
-              <span className="shrink-0 text-slate-500">Từ </span>
-              <strong className="font-semibold text-slate-950">
-                {formatDisplayDate(startDate)}
-              </strong>
-              <span aria-hidden="true" className="mx-2 inline-block h-4 w-px align-middle bg-slate-200" />
-              <span className="shrink-0 text-slate-500">Đến </span>
-              <strong className="font-semibold text-slate-950">
-                {formatDisplayDate(endDate)}
-              </strong>
+              <span className="whitespace-nowrap"><span className="text-slate-500">Từ </span><strong className="font-semibold text-slate-950">{formatDisplayDate(startDate)}</strong></span>
+              <span aria-hidden="true" className={cn("inline-block h-4 w-px align-middle bg-slate-200", wrapDates ? "hidden sm:inline-block" : "mx-2")} />
+              <span className="whitespace-nowrap"><span className="text-slate-500">Đến </span><strong className="font-semibold text-slate-950">{formatDisplayDate(endDate)}</strong></span>
             </>
           )}
         </span>

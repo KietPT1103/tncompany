@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/shift_management.php';
+require_once __DIR__ . '/opening_cash.php';
 /** Additive tables deliberately leave historical shift types and IDs untouched. */
 function takeaway_shifts_schema(PDO $pdo): void
 {
@@ -54,7 +55,7 @@ function takeaway_shift_lock_store(PDO $pdo,string $storeId): array
 function takeaway_shift_open(PDO $pdo,string $storeId,string $cashier,string $name,array $input,?string $now=null): array
 {
     $now=$now??date('Y-m-d H:i:s');
-    if (!isset($input['openingCash']) || !is_numeric($input['openingCash']) || !is_finite((float)$input['openingCash']) || (float)$input['openingCash']<=0 || empty($input['deviceId'])) {
+    if (!opening_cash_valid($input['openingCash'] ?? null, true) || empty($input['deviceId'])) {
         throw new ShiftManagementError('Thiếu thiết bị hoặc tiền mặt đầu ca.');
     }
     $pdo->beginTransaction();

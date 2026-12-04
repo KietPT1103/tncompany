@@ -143,10 +143,10 @@ const VOUCHER_VISIBILITY_OPTIONS: readonly SelectBoxOption<VoucherVisibilityFilt
 ];
 
 const SORT_TRIGGER_CLASS =
-  "h-10 min-w-36 border-slate-300 bg-white font-semibold text-emerald-900 shadow-sm hover:border-emerald-300 hover:bg-emerald-50 focus-visible:ring-emerald-600 sm:h-9 [&>svg]:text-emerald-700";
+  "h-11 min-w-0 border-slate-300 bg-white font-semibold text-emerald-900 shadow-sm hover:border-emerald-300 hover:bg-emerald-50 focus-visible:ring-emerald-600 sm:h-9 [&>svg]:text-emerald-700";
 
 const SORT_DIRECTION_CLASS =
-  "h-10 gap-1.5 border-slate-300 bg-white px-3 text-sm font-semibold text-emerald-900 shadow-sm transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out hover:border-emerald-300 hover:bg-emerald-50 hover:shadow-[0_2px_5px_rgba(6,78,59,0.12)] focus-visible:ring-emerald-600 active:scale-[0.98] sm:h-9 motion-reduce:transition-none";
+  "h-11 shrink-0 gap-1.5 border-slate-300 bg-white px-3 text-sm font-semibold text-emerald-900 shadow-sm transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out hover:border-emerald-300 hover:bg-emerald-50 hover:shadow-[0_2px_5px_rgba(6,78,59,0.12)] focus-visible:ring-emerald-600 active:scale-[0.98] sm:h-9 motion-reduce:transition-none";
 
 const formatCurrency = (value: number) =>
   value.toLocaleString("vi-VN", { minimumFractionDigits: 0 });
@@ -824,8 +824,8 @@ export default function BillsPage() {
 
   return (
     <RoleGuard permission="bills.access">
-      <main className="min-h-screen bg-slate-50 p-4 sm:p-6 lg:p-8">
-        <div className="mx-auto max-w-[1600px] space-y-5">
+      <main className="min-h-screen min-w-0 bg-slate-50 p-3 sm:p-6 lg:p-8">
+        <div className="mx-auto min-w-0 max-w-[1600px] space-y-5">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             <div>
               <div>
@@ -1027,6 +1027,7 @@ export default function BillsPage() {
 
                   <DateRangePicker
                     label="Khoảng thời gian"
+                    wrapDates
                     startDate={startDate}
                     endDate={endDate}
                     onChange={(nextStartDate, nextEndDate) => {
@@ -1042,16 +1043,16 @@ export default function BillsPage() {
 
             <div className="space-y-5">
               <Card className="overflow-hidden">
-                <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+                <CardHeader className="flex flex-col flex-wrap gap-3 space-y-0 p-4 sm:p-6 xl:flex-row xl:items-center xl:justify-between">
                   <CardTitle className="flex items-center gap-2 text-lg">
                     <ReceiptText className="h-5 w-5 text-sky-700" />
                     {billVisibility === "cancelled" ? "Hóa đơn đã hủy" : "Danh sách hóa đơn"} ({filteredBills.length})
                   </CardTitle>
-                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                  <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:w-auto sm:flex-wrap">
                     <Button
                       variant="outline"
                       size="sm"
-                      className={SORT_DIRECTION_CLASS}
+                      className={`${SORT_DIRECTION_CLASS} col-span-2 w-full sm:w-auto`}
                       onClick={handleExportBills}
                       disabled={loading || exporting !== null || filteredBills.length === 0}
                       title="Xuất toàn bộ hóa đơn đang lọc ra Excel"
@@ -1064,7 +1065,7 @@ export default function BillsPage() {
                       options={BILL_SORT_OPTIONS}
                       onValueChange={setBillSortKey}
                       ariaLabel="Sắp xếp hóa đơn theo"
-                      className="min-w-0 flex-1 sm:w-40 sm:flex-none"
+                      className="w-full min-w-0 sm:w-40 sm:flex-none"
                       triggerClassName={SORT_TRIGGER_CLASS}
                     />
                     <Button
@@ -1217,7 +1218,7 @@ export default function BillsPage() {
                   </div>
                   <div
                     key={`bill-cards-${billPagination.page}`}
-                    className="admin-list-scrollbar max-h-[min(74vh,880px)] space-y-3 overflow-y-auto p-3 xl:hidden"
+                    className="admin-list-scrollbar space-y-3 p-3 md:max-h-[min(74vh,880px)] md:overflow-y-auto xl:hidden"
                   >
                     {loading ? (
                       <p className="py-8 text-center text-sm text-slate-500">Đang tải danh sách...</p>
@@ -1286,7 +1287,7 @@ export default function BillsPage() {
                                 <dd className="mt-0.5 text-slate-700">{getPaymentMethodLabel(bill)}</dd>
                               </div>
                             </dl>
-                            <div className="pointer-events-none relative z-10 mt-3 flex items-center justify-between gap-3">
+                            <div className="pointer-events-none relative z-10 mt-3 flex flex-wrap items-center justify-between gap-3">
                               <p className="text-base font-bold tabular-nums text-slate-900">
                                 {formatCurrency(bill.total)} VND
                               </p>
@@ -1343,12 +1344,12 @@ export default function BillsPage() {
               </Card>
 
               <Card className="overflow-hidden">
-                <CardHeader className="flex flex-col gap-3 space-y-0 xl:flex-row xl:items-center xl:justify-between">
+                <CardHeader className="flex flex-col flex-wrap gap-3 space-y-0 p-4 sm:p-6 xl:flex-row xl:items-center xl:justify-between">
                   <CardTitle className="flex items-center gap-2 text-lg">
                     <HandCoins className="h-5 w-5 text-emerald-700" />
                     {voucherVisibility === "cancelled" ? "Phiếu thu/chi đã hủy" : "Phiếu thu/chi"} ({filteredVouchers.length})
                   </CardTitle>
-                  <div className="flex w-full flex-col gap-2 sm:flex-row xl:w-auto">
+                  <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap xl:w-auto">
                     <div className="relative min-w-0 sm:w-64">
                       <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                       <Input
@@ -1358,11 +1359,11 @@ export default function BillsPage() {
                         className="h-9 pl-9"
                       />
                     </div>
-                    <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none">
+                    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap">
                       <Button
                         variant="outline"
                         size="sm"
-                        className={SORT_DIRECTION_CLASS}
+                        className={`${SORT_DIRECTION_CLASS} col-span-2 w-full sm:w-auto`}
                         onClick={handleExportVouchers}
                         disabled={loading || exporting !== null || filteredVouchers.length === 0}
                         title="Xuất toàn bộ phiếu thu chi đang lọc ra Excel"
@@ -1375,7 +1376,7 @@ export default function BillsPage() {
                         options={VOUCHER_SORT_OPTIONS}
                         onValueChange={setVoucherSortKey}
                         ariaLabel="Sắp xếp phiếu thu chi theo"
-                        className="min-w-0 flex-1 sm:w-40 sm:flex-none"
+                        className="w-full min-w-0 sm:w-40 sm:flex-none"
                         triggerClassName={SORT_TRIGGER_CLASS}
                       />
                       <Button
@@ -1511,7 +1512,7 @@ export default function BillsPage() {
                       </tbody>
                     </table>
                   </div>
-                  <div className="admin-list-scrollbar max-h-[min(74vh,880px)] space-y-3 overflow-y-auto p-3 xl:hidden">
+                  <div className="admin-list-scrollbar space-y-3 p-3 md:max-h-[min(74vh,880px)] md:overflow-y-auto xl:hidden">
                     {loading ? (
                       <p className="py-8 text-center text-sm text-slate-500">
                         Đang tải danh sách phiếu...
