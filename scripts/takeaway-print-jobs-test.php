@@ -60,4 +60,10 @@ $legacy=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXC
 $legacy->exec('CREATE TABLE takeaway_print_jobs(id TEXT PRIMARY KEY,store_id TEXT,bill_id TEXT,job_key TEXT UNIQUE,kind TEXT,status TEXT,document_json TEXT,claim_token TEXT,terminal_name TEXT,error TEXT,created_at DATETIME,updated_at DATETIME)');
 takeaway_print_ensure_schema($legacy);
 check(in_array('queue_order',array_column($legacy->query('PRAGMA table_info(takeaway_print_jobs)')->fetchAll(),'name'),true),'legacy queue schema upgrades before indexing');
+$slip = ['lines'=>[['text'=>'Tiền mặt', 'value'=>'50.000 đ', 'bold'=>false]]];
+foreach ([1,2] as $attempt) takeaway_print_insert($pdo,'disco1','S1','shift:S1','shift-slip',$slip);
+check(count(takeaway_print_list($pdo,'disco1'))===1,'close retry creates one shift slip');
+check(takeaway_print_claim($pdo,'disco1','LABEL',['label'])['item']===null,'label printer cannot claim shift slip');
+check(takeaway_print_claim($pdo,'disco1','OLD',['receipt','label'])['item']===null,'old helper leaves shift slip pending');
+check(takeaway_print_claim($pdo,'disco1','BILL',['receipt','shift-slip'])['item']['document']===$slip,'bill helper receives complete shift slip');
 echo "Takeaway printing tests passed\n";

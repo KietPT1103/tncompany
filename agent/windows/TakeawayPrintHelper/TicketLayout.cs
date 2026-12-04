@@ -17,7 +17,16 @@ public static class TicketLayout
         return "";
     }
     public static List<TicketLine> Lines(Job job) {
-        var d=job.Document;var b=d.GetProperty("bill");var brand=Text(d,"storeName").ToUpper(Vi);
+        var d=job.Document;
+        if (job.Kind=="shift-slip") {
+            var rows=new List<TicketLine>();
+            if (Text(d,"reprint").Equals("true",StringComparison.OrdinalIgnoreCase))
+                rows.Add(new("BẢN IN LẠI",true,TicketStyle.Center));
+            foreach (var row in d.GetProperty("lines").EnumerateArray())
+                rows.Add(new(Text(row,"text"),row.GetProperty("bold").GetBoolean(),TicketStyle.Body,Text(row,"value")));
+            return rows;
+        }
+        var b=d.GetProperty("bill");var brand=Text(d,"storeName").ToUpper(Vi);
         var reprint=Text(d,"reprint").Equals("true",StringComparison.OrdinalIgnoreCase);
         var lines=new List<TicketLine>();
         if(job.Kind=="label") {
