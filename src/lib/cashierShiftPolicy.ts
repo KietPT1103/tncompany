@@ -1,5 +1,10 @@
 const existingShiftStores = new Set(['cafe', 'restaurant', 'bakery']);
 
+/** Remove display grouping before storing an edited opening amount. */
+export function normalizeOpeningCashInput(input: string): string {
+  return input.replace(/[., ]/g, '');
+}
+
 export function parseOpeningCash(input: string, takeaway: boolean): number | null {
   const value = input.trim();
   if (!/^(?:\d+|\d{1,3}(?:[., ]\d{3})+)$/.test(value)) return null;

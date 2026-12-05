@@ -77,7 +77,7 @@ import TakeawayPrintQueue from "@/features/stores/TakeawayPrintQueue";
 import ClosedShiftHistory from '@/features/stores/ClosedShiftHistory';
 import { takeawayShiftReportHtml } from '@/features/stores/takeawayShiftReport';
 import { takeawayReprintMode } from "@/services/takeawayReprintService";
-import { supportsCashierShifts, parseOpeningCash } from "@/lib/cashierShiftPolicy";
+import { supportsCashierShifts, parseOpeningCash, normalizeOpeningCashInput } from "@/lib/cashierShiftPolicy";
 import { normalizeSearchText } from "@/lib/utils";
 import { businessDate, isPreviousDayShift, hasShiftAcknowledgement, acknowledgePreviousDayShift, shiftAcknowledgementKey } from "@/lib/shiftDay";
 import { getOrCreatePosDevice, PosDeviceIdentity } from "@/lib/posDevice";
@@ -4858,7 +4858,7 @@ export default function CafePosPage() {
               <Input
                 label="Tiền mặt đầu ca *"
                 value={parseOpeningCash(openingCashInput, true) === 0 ? "0" : formatMoneyInput(openingCashInput)}
-                onChange={(e) => setOpeningCashInput(e.target.value)}
+                onChange={(e) => setOpeningCashInput(normalizeOpeningCashInput(e.target.value))}
                 placeholder="Nhập tiền đầu ca"
                 inputMode="numeric"
               />

@@ -2,6 +2,14 @@
 declare(strict_types=1);
 require_once __DIR__ . '/shift_management.php';
 require_once __DIR__ . '/opening_cash.php';
+
+/** Internal SQL identifiers only. Unbound historical records retain their calendar date. */
+function takeaway_business_date_sql(string $table, string $timestamp): string
+{
+    return "COALESCE((SELECT cycle.business_date FROM takeaway_shift_sessions session
+        JOIN takeaway_business_cycles cycle ON cycle.id=session.cycle_id AND cycle.store_id=session.store_id
+        WHERE session.shift_id=$table.shift_id AND session.store_id=$table.store_id), DATE($table.$timestamp))";
+}
 /** Additive tables deliberately leave historical shift types and IDs untouched. */
 function takeaway_shifts_schema(PDO $pdo): void
 {

@@ -9,13 +9,14 @@ export type BillItemInput = { menuId: string; name: string; price: number; quant
 export type BillSurcharge = { id: string; name: string; type: "percent" | "fixed"; value: number; amount: number };
 export type NewBill = { tableNumber: string; note?: string; total: number; items: BillItemInput[]; subtotalBeforeSurcharge?: number; surchargeTotal?: number; appliedSurcharges?: BillSurcharge[]; discountType?: DiscountType; discountValue?: number; discountAmount?: number; storeId?: string; status?: BillStatus; paymentMethod?: PaymentMethod; cashReceived?: number; changeAmount?: number; shiftId?: string; cashierId?: string; cashierName?: string; checkoutRequestId?: string; previousDayConfirmedFor?: string };
 export type Bill = NewBill & { id: string; orderSource?: BillOrderSource; createdAt?: ApiTimestamp; cancelledAt?: ApiTimestamp; cancelledBy?: string };
-export type GetBillsOptions = { startDate?: Date; endDate?: Date; limitCount?: number; storeId?: string; includeCancelled?: boolean; status?: "active" | "cancelled"; shiftId?: string; shiftIds?: string[] };
+export type GetBillsOptions = { startDate?: Date; endDate?: Date; dateBasis?: 'business'; limitCount?: number; storeId?: string; includeCancelled?: boolean; status?: "active" | "cancelled"; shiftId?: string; shiftIds?: string[] };
 
 const getBillsPage = async (options: GetBillsOptions = {}, limit = 100, offset = 0) =>
   (await posRequest<{ items: Bill[] }>("bills", {}, {
     storeId: options.storeId || "cafe",
     startDate: options.startDate,
     endDate: options.endDate,
+    dateBasis: options.dateBasis,
     limit,
     offset,
     includeCancelled: options.includeCancelled === true,

@@ -418,6 +418,7 @@ export default function BillsPage() {
       const { start, end } = getRange();
       const [billData, voucherData, voucherCategoryData] = await Promise.all([
         getBills({
+          dateBasis: 'business',
           startDate: start,
           endDate: end,
           storeId,
@@ -425,6 +426,7 @@ export default function BillsPage() {
           limitCount: 2000,
         }),
         getCashVouchers({
+          dateBasis: 'business',
           startDate: start,
           endDate: end,
           storeId,

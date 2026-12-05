@@ -1,6 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { supportsCashierShifts, parseOpeningCash } from './cashierShiftPolicy.ts';
+import { supportsCashierShifts, parseOpeningCash, normalizeOpeningCashInput } from './cashierShiftPolicy.ts';
+
+test('typing past one thousand keeps opening cash valid despite display grouping',()=>{
+  for(const takeaway of [true,false]) {
+    let input='';
+    for(const digit of '1000000') {
+      const displayed=input ? Number(input).toLocaleString('vi-VN') : '';
+      input=normalizeOpeningCashInput(displayed+digit);
+      assert.equal(parseOpeningCash(input,takeaway),Number(input));
+    }
+    assert.equal(parseOpeningCash(input,takeaway),1000000);
+  }
+  assert.equal(parseOpeningCash(normalizeOpeningCashInput('1.500.000'),true),1500000);
+  assert.equal(parseOpeningCash(normalizeOpeningCashInput(''),true),null);
+  assert.equal(parseOpeningCash(normalizeOpeningCashInput('-1000'),true),null);
+  assert.equal(parseOpeningCash(normalizeOpeningCashInput('abc'),true),null);
+});
 
 test('opening amount preserves explicit zero for takeaway and rejects invalid input',()=>{
   assert.equal(parseOpeningCash('0',true),0);
