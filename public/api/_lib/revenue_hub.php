@@ -140,7 +140,11 @@ function revenue_tn(PDO $pdo, string $from, string $to, string $store): array
             GROUP BY i.menu_id,i.name,c.name ORDER BY i.name");
         $statement->execute($params);
         foreach ($statement->fetchAll() as $row) {
-            if (revenue_category((string)($row['category'] ?? '')) !== 've farm') continue;
+            // Historical bills retain names even when their product/category link changes.
+            $category = preg_replace('/\p{M}+/u', '', revenue_category((string)($row['category'] ?? '')));
+            $itemName = preg_replace('/\p{M}+/u', '', revenue_category((string)$row['name']));
+            if (!preg_match('/^ve\s+farm$/u', $category)
+                && !preg_match('/^(?:ve(?:\s|$)|cuoi\s+ngua(?:\s|$))/u', $itemName)) continue;
             $code = (string)$row['menu_id'];
             $tickets[$code] ??= ['code' => $code, 'name' => (string)$row['name'], 'quantity' => 0.0];
             $tickets[$code]['quantity'] += (float)$row['quantity'];

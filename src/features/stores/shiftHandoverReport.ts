@@ -1,3 +1,4 @@
+import { dailyProductReportHtml, type DailyProductReport } from './dailyProductReport';
 type Summary = { cashSales: number; transferSales: number; totalSales: number; incomeVouchers: number; expenseVouchers: number };
 export type EndOfDayHandover = Summary & {
   shifts: Record<'shift_1' | 'shift_2' | 'shift_3', number>;
@@ -9,7 +10,8 @@ const formatCurrency = (value: number) => Number(value || 0).toLocaleString('vi-
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]!));
 export function shiftHandoverReportHtml({storeId, shiftLabel, activeShift, openedAtText, closedAtText,
   closeShiftSummary, closeShiftDrinkItems, closeShiftBakeryItems, reconciledClosingCash, handoverAmount,
-  diffInfo, endOfDayHandover, endOfDayTransferNotes, finalClosingNote}: {
+  diffInfo, endOfDayHandover, endOfDayTransferNotes, finalClosingNote, dailyProducts}: {
+  dailyProducts?: DailyProductReport | null;
   storeId: string; shiftLabel: string; activeShift: {cashierName: string; openingCash: number};
   openedAtText: string; closedAtText: string; closeShiftSummary: Summary;
   closeShiftDrinkItems: number; closeShiftBakeryItems: number; reconciledClosingCash: number;
@@ -127,6 +129,7 @@ export function shiftHandoverReportHtml({storeId, shiftLabel, activeShift, opene
               </table>
             </div>
             ${endOfDaySection}
+            ${dailyProductReportHtml(dailyProducts)}
             ${
               finalClosingNote
                 ? `<div class="section"><p class="section-title">Ghi chú</p><p>${escapeHtml(finalClosingNote)}</p></div>`

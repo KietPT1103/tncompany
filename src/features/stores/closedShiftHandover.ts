@@ -24,5 +24,6 @@ export function closedShiftHandoverHtml(report: TakeawayShiftReport, items: {dri
     reconciledClosingCash, handoverAmount,
     diffInfo: {label: difference > 0 ? 'Dư' : difference < 0 ? 'Thiếu' : 'Khớp', amount: Math.abs(difference)},
     endOfDayHandover, endOfDayTransferNotes: [], finalClosingNote: report.note,
+    dailyProducts: report.dailyProducts,
   });
 }

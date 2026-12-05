@@ -69,3 +69,11 @@ check($ticketCounts === ['free'=>3.0,'adult'=>2.0] || $ticketCounts === ['adult'
 check(count(revenue_tn($p,'2026-10-25','2026-10-25','all')['tickets']) === 2, 'All stores includes Farm tickets');
 check(revenue_tn($p,'2026-10-26','2026-10-26','farm')['tickets'] === [], 'No tickets outside selected dates');
 echo "PASS Farm ticket quantities\n";
+
+$p->exec("INSERT INTO bill_items VALUES('farm-sale','legacy-ticket',4,0,'Vé Farm Trên 1m2'),
+('farm-sale','legacy-horse',2,0,'Cưỡi ngựa 30 phút + chụp ảnh');");
+$historical = array_column(revenue_tn($p,'2026-10-25','2026-10-25','farm')['tickets'], 'quantity', 'code');
+check(($historical['legacy-ticket'] ?? 0) === 4.0, 'Ticket snapshot survives missing product/category link');
+check(($historical['legacy-horse'] ?? 0) === 2.0, 'Horse riding ticket snapshots are included');
+check(!isset($historical['drink']), 'Unrelated Farm drinks remain excluded');
+echo "PASS historical Farm tickets\n";

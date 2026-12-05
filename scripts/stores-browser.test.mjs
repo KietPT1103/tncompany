@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 
 // Exercise the real form, dialog, table and confirmation flow against an isolated store service.
 const mocks = {
+  '@/services/products': `export const getAllProducts=async storeId=>[{product_code:'ticket',product_name:'Vé người lớn',storeId}];`,
   '@/context/StoreContext': `export const useStore=()=>({refreshStores:async()=>{window.refreshed=(window.refreshed||0)+1}});`,
   '@/services/stores.api': `
     const rows=window.storeRows=[{id:'cafe',name:'Cafe',address:'',isTakeAway:false,isActive:true,deletedAt:null}];
@@ -34,7 +35,7 @@ const fixture = `
     check('no operating model field is added',!document.querySelector('dialog select'));
     setInput(document.querySelector('dialog input:not([type])'),'Quầy mới');
     setInput(document.querySelector('dialog textarea'),'123 Đường A');await wait(20);
-    document.querySelector('dialog input[type=checkbox]').click();await wait(20);
+    [...document.querySelectorAll('dialog label')].find(label=>label.textContent.includes('Quầy take away')).querySelector('input').click();await wait(20);
     const printSetting=[...document.querySelectorAll('dialog label')].find(label=>label.textContent.includes('In hóa đơn và tem qua laptop'));
     check('takeaway exposes opt-in laptop printing setting',!!printSetting && !printSetting.querySelector('input').checked);
     const shiftSetting=[...document.querySelectorAll('dialog label')].find(label=>label.textContent.includes('Bật chia ca take away'));
@@ -53,9 +54,13 @@ const fixture = `
     check('saves shift configuration',storeRows[1].takeawayShiftEnabled===true && storeRows[1].takeawayShiftCount===12 && storeRows[1].takeawayFinalShift===10);
     check('new store is rendered',document.querySelector('tbody').textContent.includes('Quầy mới') && document.querySelector('tbody').textContent.includes('Take away'));
     document.querySelector('[aria-label="Sửa Quầy mới"]').click();await wait(30);
+    const ticket=[...document.querySelectorAll('dialog label')].find(label=>label.textContent.includes('Vé người lớn'));
+    check('store products are selectable for closing slips',!!ticket);
+    ticket.querySelector('input').click();await wait(20);
     setInput(document.querySelector('dialog input:not([type])'),'Quầy đã sửa');await wait(20);
     document.querySelector('dialog form').requestSubmit();await wait(100);
     check('edits store while preserving address',storeRows[1].name==='Quầy đã sửa' && storeRows[1].address==='123 Đường A');
+    check('saves selected closing slip product',storeRows[1].shiftReportProducts?.[0]?.code==='ticket');
     document.querySelector('[role=switch][aria-label="Hoạt động: Quầy đã sửa"]').click();await wait(100);
     check('switch deactivates store',!storeRows[1].isActive && document.querySelector('[role=switch][aria-label="Hoạt động: Quầy đã sửa"]').getAttribute('aria-checked')==='false');
     document.querySelector('[aria-label="Xoá Quầy đã sửa"]').click();await wait(200);
@@ -80,7 +85,7 @@ const html = join(dir, 'stores.html');
 writeFileSync(html, `<!doctype html><meta charset="utf-8"><div id="root"></div><script>${bundle.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script>`);
 const run = spawnSync('C:/Program Files/Google/Chrome/Application/chrome.exe', [
   '--headless', '--disable-gpu', '--no-sandbox', `--user-data-dir=${join(dir, 'profile')}`, '--virtual-time-budget=5000', '--dump-dom', new URL('file:///' + html.replaceAll('\\', '/')).href,
-], { encoding: 'utf8', timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
+], { encoding: 'utf8', timeout: 30000, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
 assert.equal(run.status, 0, run.stderr);
 const result = run.stdout.match(/<pre id="result">([^<]+)<\/pre>/);
 assert.ok(result, 'Browser fixture must finish: ' + run.stdout.slice(-1000));

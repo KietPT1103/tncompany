@@ -1342,6 +1342,7 @@ if ($method === 'PATCH' && $resource === 'shifts') {
     if (!isset($body['closingCash']) || !is_numeric($body['closingCash']) || (float)$body['closingCash'] < 0) {
         respond_error('Tiền mặt cuối ca không hợp lệ.', 422);
     }
+    shift_report_products_schema(db());
     db()->beginTransaction();
     try {
         $shift = shift_management_find(db(), $posStoreId, $id, true);
@@ -1353,6 +1354,9 @@ if ($method === 'PATCH' && $resource === 'shifts') {
         db()->prepare("UPDATE cashier_shifts SET status='closed',closed_at=:closed_at,closing_cash=:closing_cash,close_note=:close_note WHERE id=:id")->execute([
             'id'=>$id,'closed_at'=>date('Y-m-d H:i:s'),'closing_cash'=>(float)$body['closingCash'],'close_note'=>trim((string)($body['closeNote'] ?? '')),
         ]);
+        $closedShift = shift_management_find(db(),$posStoreId,$id);
+        $dailyProducts = shift_report_products(db(),$posStoreId,substr($closedShift['opened_at'],0,10),$closedShift['closed_at']);
+        shift_report_products_save(db(),$posStoreId,$id,$dailyProducts);
         db()->commit();
     } catch (ShiftManagementError $error) {
         if (db()->inTransaction()) db()->rollBack();
@@ -1363,7 +1367,7 @@ if ($method === 'PATCH' && $resource === 'shifts') {
     }
     revsheet_queue_closed_shift(db(),$posStoreId,$id);
     realtime_publish($posStoreId,'shifts-updated',['id'=>$id,'action'=>'closed']);
-    respond_ok(['updated'=>true]);
+    respond_ok(['updated'=>true,'dailyProducts'=>$dailyProducts]);
 }
 
 if ($method === 'GET' && $resource === 'live-orders') {

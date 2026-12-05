@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useStore } from "@/context/StoreContext";
 import { deleteStore, getStores, saveStore, type StoreInput, type StoreRecord } from "@/services/stores.api";
 import { normalizeSearchText } from "@/lib/utils";
+import { getAllProducts, type Product } from "@/services/products";
 
 const emptyForm: StoreInput = { showInRevenue: false, name: "", address: "", isTakeAway: false, isActive: true, takeawayPrintingEnabled: false, takeawayShiftEnabled: false, takeawayShiftCount: 1, takeawayFinalShift: 1 };
 const fieldClass = "mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100";
@@ -14,6 +15,19 @@ function StoreEditor({ item, onClose, onSaved }: { item: StoreRecord | null; onC
   const [form, setForm] = useState<StoreInput>(() => item ? { showInRevenue: item.showInRevenue ?? false, name: item.name, address: item.address, isTakeAway: item.isTakeAway, isActive: item.isActive, takeawayPrintingEnabled: item.takeawayPrintingEnabled ?? false, takeawayShiftEnabled: item.takeawayShiftEnabled ?? false, takeawayShiftCount: item.takeawayShiftCount ?? 1, takeawayFinalShift: item.takeawayFinalShift ?? 1 } : { ...emptyForm });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productSearch, setProductSearch] = useState("");
+  const [productsLoading, setProductsLoading] = useState(!!item);
+  const [productsError, setProductsError] = useState("");
+  const selectedProducts = form.shiftReportProducts ?? item?.shiftReportProducts ?? [];
+  useEffect(() => {
+    if (!item) return;
+    let cancelled = false;
+    getAllProducts(item.id).then(rows => { if (!cancelled) setProducts(rows); })
+      .catch(reason => { if (!cancelled) setProductsError(reason instanceof Error ? reason.message : 'Không tải được món của quầy.'); })
+      .finally(() => { if (!cancelled) setProductsLoading(false); });
+    return () => { cancelled = true; };
+  }, [item?.id]);
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
@@ -24,7 +38,7 @@ function StoreEditor({ item, onClose, onSaved }: { item: StoreRecord | null; onC
     if (saving) return;
     setSaving(true); setError("");
     try {
-      await saveStore(item?.id || null, form);
+      await saveStore(item?.id || null, { ...form, shiftReportProducts: selectedProducts });
       await onSaved();
       onClose();
     } catch (err) {
@@ -44,6 +58,25 @@ function StoreEditor({ item, onClose, onSaved }: { item: StoreRecord | null; onC
         <label className="block text-sm font-semibold">Địa chỉ<textarea maxLength={500} rows={3} value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="Nhập địa chỉ quầy" className={fieldClass} /></label>
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4"><input type="checkbox" checked={form.isTakeAway} onChange={e => setForm({ ...form, isTakeAway: e.target.checked, takeawayShiftEnabled: e.target.checked && form.takeawayShiftEnabled })} className="mt-0.5 h-4 w-4 accent-emerald-700" /><span><span className="block text-sm font-semibold">Quầy take away</span><span className="mt-1 block text-xs text-slate-500">Đánh dấu để phân loại quầy bán mang đi.</span></span></label>
         <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={form.isActive} onChange={e => setForm({ ...form, isActive: e.target.checked })} className="h-4 w-4 accent-emerald-700" />Quầy đang hoạt động</label>
+        <section aria-labelledby="shift-products-title" className="space-y-3 rounded-xl border border-slate-200 p-4">
+          <h3 id="shift-products-title" className="text-sm font-semibold">Món hiển thị trên phiếu kết ca</h3>
+          <p className="text-xs text-slate-500">In số lượng từng món đã bán trong ngày tính đến lúc kết ca, chỉ gồm hóa đơn hoàn tất. Bỏ chọn tất cả để tắt.</p>
+          {!item ? <p className="text-xs text-slate-500">Lưu quầy và thêm sản phẩm trước khi chọn món.</p> : <>
+            {productsLoading && <p role="status" className="text-xs text-slate-500">Đang tải món…</p>}
+            {productsError && <p role="alert" className="text-xs text-rose-700">{productsError}</p>}
+            <input aria-label="Tìm món in trên phiếu kết ca" value={productSearch} onChange={event => setProductSearch(event.target.value)} placeholder="Tìm tên hoặc mã món" className={fieldClass} />
+            <p className="text-xs text-slate-500">Đã chọn {selectedProducts.length} món</p>
+            <div className="max-h-56 space-y-2 overflow-y-auto">
+              {[...products.map(product => ({ code: product.product_code, name: product.product_name })), ...selectedProducts.filter(selected => !products.some(product => product.product_code === selected.code))]
+                .filter(product => normalizeSearchText(`${product.code} ${product.name}`).includes(normalizeSearchText(productSearch)))
+                .map(product => <label key={product.code} className="flex cursor-pointer items-center gap-3 rounded-lg p-2 text-sm hover:bg-slate-50">
+                  <input type="checkbox" className="h-4 w-4 shrink-0 accent-emerald-700" checked={selectedProducts.some(selected => selected.code === product.code)} onChange={event => setForm({ ...form, shiftReportProducts: event.target.checked ? [...selectedProducts, product] : selectedProducts.filter(selected => selected.code !== product.code) })} />
+                  <span>{product.name}<span className="ml-2 text-xs text-slate-400">{product.code}</span></span>
+                </label>)}
+            </div>
+            {!productsLoading && !productsError && !products.length && <p className="text-xs text-slate-500">Quầy chưa có sản phẩm.</p>}
+          </>}
+        </section>
         {form.isTakeAway && <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4"><input type="checkbox" checked={form.takeawayPrintingEnabled} onChange={e => setForm({ ...form, takeawayPrintingEnabled: e.target.checked })} className="mt-1 h-4 w-4" /><span><span className="block text-sm font-semibold">In hóa đơn và tem qua laptop</span><span className="block text-xs text-slate-600">Thanh toán trên điện thoại hoặc laptop đều gửi về chương trình in Windows. Chỉ bật sau khi đã cấu hình máy in bill và máy in tem.</span></span></label>}
         {form.isTakeAway && <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
           <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={form.takeawayShiftEnabled} onChange={e => setForm({ ...form, takeawayShiftEnabled: e.target.checked })} className="h-4 w-4 accent-emerald-700" />Bật chia ca take away</label>

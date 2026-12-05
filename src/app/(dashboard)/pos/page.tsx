@@ -2571,7 +2571,7 @@ export default function CafePosPage() {
           ? `Dư quỹ cả ngày: ${formatCurrency(endOfDayHandover.difference)} đ`
           : "";
       const finalClosingNote = [closingNote.trim(), surplusNote].filter(Boolean).join(". ");
-      await closeShift(activeShift.id, {
+      const closingResult = await closeShift(activeShift.id, {
         storeId: activeShift.storeId,
         closingCash,
         expectedOpenedAt: activeShift.openedAt ? new Date(activeShift.openedAt.seconds * 1000) : undefined,
@@ -2592,6 +2592,7 @@ export default function CafePosPage() {
         storeId, shiftLabel: getShiftLabel(activeShift.shiftType), activeShift, openedAtText, closedAtText,
         closeShiftSummary, closeShiftDrinkItems, closeShiftBakeryItems, reconciledClosingCash,
         handoverAmount, diffInfo, endOfDayHandover, endOfDayTransferNotes, finalClosingNote,
+        dailyProducts: closingResult.dailyProducts,
       });
 
       await printClosedShift(activeShift.id, printHtmlContent);

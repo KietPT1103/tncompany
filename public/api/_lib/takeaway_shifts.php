@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/shift_management.php';
 require_once __DIR__ . '/opening_cash.php';
+require_once __DIR__ . '/shift_report_products.php';
 
 /** Internal SQL identifiers only. Unbound historical records retain their calendar date. */
 function takeaway_business_date_sql(string $table, string $timestamp): string
@@ -205,6 +206,7 @@ function takeaway_shift_close(PDO $pdo,string $storeId,string $shiftId,array $us
             'note' => trim((string)($input['closeNote'] ?? '')),
             'summary' => takeaway_shift_summary($row),
             'cycle' => $binding['is_final'] ? takeaway_cycle_totals($pdo,$binding) : null,
+            'dailyProducts' => shift_report_products($pdo,$storeId,substr($row['opened_at'],0,10),$now),
         ];
         $pdo->prepare('UPDATE takeaway_shift_sessions SET snapshot_json=? WHERE shift_id=?')->execute([json_encode($report,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$shiftId]);
         if ($binding['is_final']) $pdo->prepare('UPDATE takeaway_business_cycles SET closed_at=? WHERE id=? AND closed_at IS NULL')->execute([$now,$binding['cycle_id']]);

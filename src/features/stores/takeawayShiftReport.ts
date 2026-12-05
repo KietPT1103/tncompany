@@ -1,4 +1,6 @@
+import { dailyProductReportHtml, type DailyProductReport } from './dailyProductReport';
 export type TakeawayShiftReport = {
+  dailyProducts?: DailyProductReport | null;
   reportFormat?: 'handover'; shiftLabel?: string;
   storeId: string; storeName: string; businessDate: string; shiftId: string; shiftNumber: number;
   isFinalShift: boolean; openedAt: string; closedAt: string; openingCash: number; closingCash: number;
@@ -20,5 +22,6 @@ export function takeawayShiftReportHtml(report: TakeawayShiftReport): string {
     <p>Mở ${escape(report.openedAt)}<br>Đóng ${escape(report.closedAt)}</p><hr>
     <table>${row('Tiền đầu ca', report.openingCash)}${row('Doanh thu ca', s.totalSales)}${row('Tiền mặt', s.cashSales)}${row('Chuyển khoản', s.transferSales)}${row('Phiếu thu', s.incomeVouchers)}${row('Phiếu chi', s.expenseVouchers)}${row('Tiền mặt dự kiến cuối ca', s.expectedClosingCash)}${row('Tiền mặt thực đếm', report.closingCash)}${row('Chênh lệch ca', report.closingCash - s.expectedClosingCash)}</table>
     ${c ? `<hr><h2>TỔNG KẾT NGÀY KINH DOANH</h2><table>${c.shifts.map(shift => row(`Ca ${shift.number}${shift.worked ? '' : ' · Chưa phát sinh'}`, shift.actualHandover)).join('')}</table><hr><table>${row('Doanh thu toàn ngày', c.totalSales)}${row('Tiền mặt', c.cashSales)}${row('Chuyển khoản', c.transferSales)}${row('Tổng phiếu thu', c.incomeVouchers)}${row('Tổng phiếu chi', c.expenseVouchers)}${row('Bàn giao dự kiến', c.expectedHandover)}${row('Bàn giao thực tế', c.actualHandover)}${row('Chênh lệch cả ngày', c.difference)}</table>` : ''}
+    ${dailyProductReportHtml(report.dailyProducts)}
     ${report.note ? `<hr><p>${escape(report.note)}</p>` : ''}<footer>Số liệu tại thời điểm chốt ca.<br>Mã phiếu ${escape(report.shiftId)}</footer></body></html>`;
 }

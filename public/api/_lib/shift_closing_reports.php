@@ -4,6 +4,7 @@ require_once __DIR__ . '/takeaway_shifts.php';
 
 function shift_closing_report(PDO $pdo, string $storeId, string $shiftId, array $user): array
 {
+    shift_report_products_schema($pdo);
     $shift = takeaway_shift_row($pdo, $storeId, $shiftId);
     takeaway_shift_owner($shift, $user);
     if ($shift['status'] !== 'closed') throw new ShiftManagementError('Ca chưa kết thúc.', 409);
@@ -24,6 +25,7 @@ function shift_closing_report(PDO $pdo, string $storeId, string $shiftId, array 
         'summary' => takeaway_shift_summary($shift), 'cycle' => null,
         'reportFormat' => 'handover',
         'shiftLabel' => $shift['shift_type'] === 'single' ? 'Ca chung' : 'Ca '.$number,
+        'dailyProducts' => shift_report_products_saved($pdo,$storeId,$shiftId),
     ];
     if ($shift['shift_type'] === 'shift_3' && !$binding) {
         $nextDay = (new DateTimeImmutable($report['businessDate']))->modify('+1 day')->format('Y-m-d 00:00:00');

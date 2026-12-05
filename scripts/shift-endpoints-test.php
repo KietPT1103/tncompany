@@ -45,10 +45,16 @@ $closeHandler=handler("if (\$method === 'PATCH' && \$resource === 'shifts') {","
 $summary=['cashSales'=>0,'transferSales'=>0,'totalSales'=>0,'completedBills'=>0,'cancelledBills'=>0,'cancelledAmount'=>0,'incomeVouchers'=>0,'expenseVouchers'=>0,'netCashFlow'=>0,'expectedClosingCash'=>100];
 $close=['id'=>'close-test','closingCash'=>100,'summary'=>$summary,'expectedOpenedAt'=>'2026-10-22T05:55:00Z'];
 $pdo->exec("INSERT INTO bills VALUES ('new-sale','cafe','close-test','cashier5','T01',50,'completed','cash','2026-10-22 14:00:00')");
+$pdo->exec("ALTER TABLE stores ADD COLUMN shift_report_products_json TEXT;
+UPDATE stores SET shift_report_products_json='[{\"code\":\"TICKET\",\"name\":\"Ticket\"}]' WHERE id='cafe';
+CREATE TABLE bill_items(bill_id TEXT,menu_id TEXT,quantity REAL);
+INSERT INTO bill_items VALUES('new-sale','ticket',3);");
 endpoint($closeHandler,$close,409);
 check($pdo->query("SELECT status FROM cashier_shifts WHERE id='close-test'")->fetchColumn()==='open','Stale preview closed shift');
 $close['summary']=array_replace($summary,['cashSales'=>50,'totalSales'=>50,'completedBills'=>1,'netCashFlow'=>50,'expectedClosingCash'=>150]);
-endpoint($closeHandler,$close,200);
+$response=endpoint($closeHandler,$close,200);
+check(($response['dailyProducts']['items'][0]['quantity'] ?? null)===3.0,'Closing endpoint returns configured daily quantities');
+check(shift_report_products_saved($pdo,'cafe','close-test')['items'][0]['quantity']===3.0,'Closing endpoint persists quantities for reprint');
 $closed=$pdo->query("SELECT * FROM cashier_shifts WHERE id='close-test'")->fetch();
 check($closed['status']==='closed' && (float)$closed['cash_sales']===50.0 && (float)$closed['closing_cash']===100.0,'Close totals wrong');
 endpoint($closeHandler,$close,409);

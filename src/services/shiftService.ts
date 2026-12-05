@@ -16,7 +16,7 @@ export async function getShiftsForReport(options: { storeId: string; startDate: 
 export async function openShift(input: ShiftOpenInput) { return posRequest<{item:CashierShift;alreadyOpen:boolean}>("shifts",{method:"POST",body:JSON.stringify(input)}); }
 export async function closeShift(id: string, payload: { storeId: string; closingCash: number; closeNote?: string; expectedOpenedAt?: Date; summary: ShiftSummary; confirmMissingShifts?: boolean }) {
   if (!payload.storeId.trim()) throw new Error("Chưa xác định quầy kết ca.");
-  return posRequest<{ report?: TakeawayShiftReport }>("shifts",{method:"PATCH",body:JSON.stringify({id,...payload})});
+  return posRequest<{ report?: TakeawayShiftReport; dailyProducts?: TakeawayShiftReport['dailyProducts'] }>("shifts",{method:"PATCH",body:JSON.stringify({id,...payload})});
 }
 export async function getTakeawayClosingReport(storeId: string, id: string) {
   return (await posRequest<{ report: TakeawayShiftReport }>('shifts', {}, { storeId, id, closingReport: 1 })).report;

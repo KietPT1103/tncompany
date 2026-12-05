@@ -20,7 +20,7 @@ function stores_ensure_schema(PDO $pdo): void
             if (($e->errorInfo[1] ?? null) !== 1060) throw $e;
         }
     }
-    foreach (['takeaway_shift_enabled'=>'TINYINT NOT NULL DEFAULT 0','takeaway_shift_count'=>'INT NOT NULL DEFAULT 1','takeaway_final_shift'=>'INT NOT NULL DEFAULT 1'] as $name=>$definition) {
+    foreach (['shift_report_products_json'=>'TEXT NULL','takeaway_shift_enabled'=>'TINYINT NOT NULL DEFAULT 0','takeaway_shift_count'=>'INT NOT NULL DEFAULT 1','takeaway_final_shift'=>'INT NOT NULL DEFAULT 1'] as $name=>$definition) {
         if (in_array($name,$columns,true)) continue;
         try { $pdo->exec("ALTER TABLE stores ADD COLUMN $name $definition"); }
         catch (PDOException $e) { if (($e->errorInfo[1] ?? null)!==1060) throw $e; }
@@ -30,7 +30,7 @@ function stores_ensure_schema(PDO $pdo): void
 
 function stores_map(array $row): array
 {
-    return ['showInSwitcher'=>(bool)($row['show_in_switcher']??true), 'showInRevenue'=>(bool)($row['show_in_revenue']??false), 'id'=>(string)$row['id'], 'name'=>(string)$row['name'], 'address'=>(string)$row['address'],
+    return ['shiftReportProducts'=>json_decode($row['shift_report_products_json'] ?? '[]', true) ?: [], 'showInSwitcher'=>(bool)($row['show_in_switcher']??true), 'showInRevenue'=>(bool)($row['show_in_revenue']??false), 'id'=>(string)$row['id'], 'name'=>(string)$row['name'], 'address'=>(string)$row['address'],
         'takeawayShiftEnabled'=>(bool)($row['takeaway_shift_enabled']??false), 'takeawayShiftCount'=>(int)($row['takeaway_shift_count']??1), 'takeawayFinalShift'=>(int)($row['takeaway_final_shift']??1),
         'takeawayPrintingEnabled'=>(bool)$row['takeaway_printing_enabled'], 'isTakeAway'=>(bool)$row['is_take_away'], 'isActive'=>(bool)$row['is_active'], 'deletedAt'=>$row['deleted_at']];
 }
@@ -100,6 +100,25 @@ function stores_save(PDO $pdo, array $user, ?string $id, array $input): array
         if ($length === false || $length > $limit) throw new DomainException('Tên tối đa 255 ký tự, địa chỉ tối đa 500 ký tự.',422);
     }
     if ($values['name'] === '') throw new DomainException('Vui lòng nhập tên quầy.',422);
+    $reportProducts = null;
+    if (array_key_exists('shiftReportProducts', $input)) {
+        if (!is_array($input['shiftReportProducts']) || !array_is_list($input['shiftReportProducts']) || count($input['shiftReportProducts']) > 100) {
+            throw new DomainException('Chọn tối đa 100 món trên phiếu kết ca.',422);
+        }
+        $reportProducts = [];
+        $seen = [];
+        foreach ($input['shiftReportProducts'] as $product) {
+            $code = is_array($product) && is_string($product['code'] ?? null) ? trim($product['code']) : '';
+            if ($code === '' || strlen($code) > 100 || isset($seen[strtolower($code)]) || $id === null) throw new DomainException('Món trên phiếu kết ca không hợp lệ.',422);
+            $seen[strtolower($code)] = true;
+            $query = $pdo->prepare('SELECT product_code,product_name FROM products WHERE store_id=? AND LOWER(product_code)=LOWER(?)');
+            $query->execute([$id,$code]);
+            $catalogProduct = $query->fetch(PDO::FETCH_ASSOC);
+            $previous = array_values(array_filter($old['shiftReportProducts'] ?? [], fn($item) => strtolower($item['code']) === strtolower($code)));
+            if (!$catalogProduct && !$previous) throw new DomainException('Món đã chọn không thuộc quầy này.',422);
+            $reportProducts[] = $catalogProduct ? ['code'=>(string)$catalogProduct['product_code'],'name'=>(string)$catalogProduct['product_name']] : $previous[0];
+        }
+    }
     foreach (['showInSwitcher','showInRevenue','isTakeAway','isActive','takeawayPrintingEnabled','takeawayShiftEnabled'] as $field) {
         if (!is_bool($values[$field])) throw new DomainException('Trạng thái quầy không hợp lệ.',422);
     }
@@ -138,6 +157,7 @@ function stores_save(PDO $pdo, array $user, ?string $id, array $input): array
         $query = $pdo->prepare('UPDATE stores SET show_in_switcher=?,show_in_revenue=?,name=?,address=?,is_take_away=?,is_active=?,takeaway_printing_enabled=?,takeaway_shift_enabled=?,takeaway_shift_count=?,takeaway_final_shift=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND deleted_at IS NULL');
         $query->execute($params);
     }
+    if ($reportProducts !== null) $pdo->prepare('UPDATE stores SET shift_report_products_json=? WHERE id=?')->execute([json_encode($reportProducts,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$id]);
     $saved = stores_find($pdo,$id);
     if (!$saved || $saved['deletedAt'] !== null) throw new DomainException('Quầy đã bị xoá.',409);
     if ($ownsTransaction) $pdo->commit();
