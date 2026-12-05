@@ -18,7 +18,7 @@ export type StoreRecord = {
 export type StoreInput = Pick<StoreRecord, "shiftReportProducts" | "showInRevenue" | "showInSwitcher" | "name" | "address" | "isTakeAway" | "isActive" | "takeawayPrintingEnabled" | "takeawayShiftEnabled" | "takeawayShiftCount" | "takeawayFinalShift">;
 
 export async function getStores(management = false, history = false) {
-  const data = await apiRequest<{ items: StoreRecord[] }>(`/stores.php${management ? "?management=1" : history ? "?history=1" : ""}`);
+  const data = await apiRequest<{ items: StoreRecord[] }>(`/stores.php${management ? `?management=1${history ? '&history=1' : ''}` : history ? "?history=1" : ""}`);
   return data.items;
 }
 export async function saveStore(id: string | null, values: Partial<StoreInput>) {

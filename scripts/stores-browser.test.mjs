@@ -11,7 +11,7 @@ const mocks = {
   '@/context/StoreContext': `export const useStore=()=>({refreshStores:async()=>{window.refreshed=(window.refreshed||0)+1}});`,
   '@/services/stores.api': `
     const rows=window.storeRows=[{id:'cafe',name:'Cafe',address:'',isTakeAway:false,isActive:true,deletedAt:null}];
-    export const getStores=async()=>rows.filter(row=>!row.deletedAt).map(row=>({...row}));
+    export const getStores=async(management,history)=>rows.filter(row=>history||!row.deletedAt).map(row=>({...row}));
     export const saveStore=async(id,input)=>{
       if(id){const row=rows.find(row=>row.id===id);Object.assign(row,input);return {...row};}
       const row={id:'store_new',...input,deletedAt:null};rows.push(row);return {...row};
@@ -68,6 +68,13 @@ const fixture = `
     button('Xoá quầy').click();await wait(250);
     check('soft delete removes listing and preserves stored row',!!storeRows[1].deletedAt && !document.querySelector('tbody').textContent.includes('Quầy đã sửa'));
     check('mutations refresh shared store selectors',window.refreshed===4);
+    button('Làm mới').click();await wait(100);
+    const status=document.querySelector('select[aria-label="Lọc trạng thái"]');
+    status.value='deleted';status.dispatchEvent(new Event('change',{bubbles:true}));await wait(30);
+    check('deleted stores can be found in management',document.querySelector('tbody').textContent.includes('Quầy đã sửa'));
+    check('deleted store cannot be reactivated or edited',document.querySelector('[aria-label="Sửa Quầy đã sửa"]').disabled && document.querySelector('[aria-label="Hoạt động: Quầy đã sửa"]').disabled);
+    document.querySelector('[aria-label="Hiển thị chuyển quầy: Quầy đã sửa"]').click();await wait(100);
+    check('deleted store visibility can change without restoring it',storeRows[1].showInSwitcher===false && !!storeRows[1].deletedAt && !storeRows[1].isActive);
   } catch(error){checks.push([error.message,false]);}
     const result=document.createElement('pre');result.id='result';result.textContent=JSON.stringify(checks);document.body.append(result);
   })();

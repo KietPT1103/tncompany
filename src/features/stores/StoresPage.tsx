@@ -106,14 +106,14 @@ export default function StoresPage() {
   const [deleteError, setDeleteError] = useState("");
   async function load() {
     setLoading(true); setError("");
-    try { setItems(await getStores(true)); }
+    try { setItems(await getStores(true, true)); }
     catch (err) { setError(err instanceof Error ? err.message : "Không tải được danh sách quầy."); }
     finally { setLoading(false); }
   }
   useEffect(() => { void load(); }, []);
   const visible = useMemo(() => {
     const keyword = normalizeSearchText(search);
-    return items.filter(item => (status === "all" || item.isActive === (status === "active")) && normalizeSearchText(`${item.name} ${item.address}`).includes(keyword));
+    return items.filter(item => (status === 'deleted' ? !!item.deletedAt : !item.deletedAt && (status === 'all' || item.isActive === (status === 'active'))) && normalizeSearchText(`${item.name} ${item.address}`).includes(keyword));
   }, [items, search, status]);
   async function afterSave() {
     await Promise.all([load(), refreshStores()]);
@@ -172,7 +172,7 @@ export default function StoresPage() {
     <div className="rounded-2xl border border-slate-200 bg-white">
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
         <label className="relative min-w-48 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><span className="sr-only">Tìm quầy</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm tên quầy, địa chỉ..." className="w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-sm" /></label>
-        <select aria-label="Lọc trạng thái" value={status} onChange={e => setStatus(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="all">Tất cả trạng thái</option><option value="active">Đang hoạt động</option><option value="inactive">Ngừng hoạt động</option></select>
+        <select aria-label="Lọc trạng thái" value={status} onChange={e => setStatus(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="all">Tất cả trạng thái</option><option value="active">Đang hoạt động</option><option value="inactive">Ngừng hoạt động</option><option value="deleted">Đã xóa</option></select>
         <Button variant="outline" disabled={loading || !!busy} onClick={() => void load()}><RefreshCw className="mr-2 h-4 w-4" />Làm mới</Button>
       </div>
       <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm">
@@ -182,10 +182,10 @@ export default function StoresPage() {
             <td className="px-5 py-4 font-semibold text-emerald-950">{item.name}</td>
             <td className="max-w-xs px-5 py-4 text-slate-500"><span className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /><span className="break-words">{item.address || "Chưa có địa chỉ"}</span></span></td>
             <td className="px-5 py-4">{item.isTakeAway ? <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">Take away</span> : <span className="text-slate-400">—</span>}</td>
-            <td className="px-5 py-4"><button type="button" role="switch" aria-checked={item.isActive} aria-label={`Hoạt động: ${item.name}`} disabled={!!busy} onClick={() => void toggle(item)} className="inline-flex items-center gap-2 disabled:opacity-50"><span className={`flex h-6 w-10 items-center rounded-full p-0.5 transition-colors ${item.isActive ? "bg-emerald-600" : "bg-slate-300"}`}><span className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${item.isActive ? "translate-x-4" : "translate-x-0"}`} /></span><span className={`text-xs ${item.isActive ? "text-emerald-700" : "text-slate-500"}`}>{item.isActive ? "Đang hoạt động" : "Ngừng hoạt động"}</span></button></td>
+            <td className="px-5 py-4"><button type="button" role="switch" aria-checked={item.isActive} aria-label={`Hoạt động: ${item.name}`} disabled={!!busy || !!item.deletedAt} onClick={() => void toggle(item)} className="inline-flex items-center gap-2 disabled:opacity-50"><span className={`flex h-6 w-10 items-center rounded-full p-0.5 transition-colors ${item.isActive ? "bg-emerald-600" : "bg-slate-300"}`}><span className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${item.isActive ? "translate-x-4" : "translate-x-0"}`} /></span><span className={`text-xs ${item.isActive ? "text-emerald-700" : "text-slate-500"}`}>{item.deletedAt ? "Đã xóa" : item.isActive ? "Đang hoạt động" : "Ngừng hoạt động"}</span></button></td>
             <td className="px-5 py-4"><input type="checkbox" aria-label={`Hiển thị chuyển quầy: ${item.name}`} checked={item.showInSwitcher ?? true} disabled={!!busy} onChange={() => void toggleSwitcher(item)} className="h-5 w-5 accent-emerald-700" /></td>
-            <td className="px-5 py-4"><input type="checkbox" aria-label={`Hiển thị doanh thu: ${item.name}`} checked={item.showInRevenue ?? false} disabled={!!busy} onChange={() => void toggleRevenue(item)} className="h-5 w-5 accent-emerald-700" /></td>
-            <td className="px-5 py-4"><div className="flex justify-end gap-1"><button type="button" aria-label={`Sửa ${item.name}`} title="Sửa thông tin" disabled={!!busy} onClick={() => setEditor({ item })} className="rounded-lg p-2 text-emerald-700 hover:bg-emerald-50"><Pencil className="h-4 w-4" /></button><button type="button" aria-label={`Xoá ${item.name}`} title="Xoá quầy" disabled={!!busy} onClick={() => { setDeleteError(""); setDeleteTarget(item); }} className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"><Trash2 className="h-4 w-4" /></button></div></td>
+            <td className="px-5 py-4"><input type="checkbox" aria-label={`Hiển thị doanh thu: ${item.name}`} checked={item.showInRevenue ?? false} disabled={!!busy || !!item.deletedAt} onChange={() => void toggleRevenue(item)} className="h-5 w-5 accent-emerald-700" /></td>
+            <td className="px-5 py-4"><div className="flex justify-end gap-1"><button type="button" aria-label={`Sửa ${item.name}`} title="Sửa thông tin" disabled={!!busy || !!item.deletedAt} onClick={() => setEditor({ item })} className="rounded-lg p-2 text-emerald-700 hover:bg-emerald-50"><Pencil className="h-4 w-4" /></button><button type="button" aria-label={`Xoá ${item.name}`} title="Xoá quầy" disabled={!!busy || !!item.deletedAt} onClick={() => { setDeleteError(""); setDeleteTarget(item); }} className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"><Trash2 className="h-4 w-4" /></button></div></td>
           </tr>)}
         </tbody>
       </table></div>

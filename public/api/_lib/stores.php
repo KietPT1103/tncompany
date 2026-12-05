@@ -62,7 +62,7 @@ function stores_list(PDO $pdo, array $user, bool $management = false, bool $hist
     stores_ensure_schema($pdo);
     if ($management) stores_require_admin($user);
     $sql = 'SELECT * FROM stores WHERE 1=1';
-    if (!$history || $management) $sql .= ' AND deleted_at IS NULL';
+    if (!$history) $sql .= ' AND deleted_at IS NULL';
     if (!$management && !$history) $sql .= ' AND is_active=1';
     $params = [];
     $canSeeAll = in_array($user['role'] ?? '', ['admin','manager'], true)
@@ -91,6 +91,13 @@ function stores_save(PDO $pdo, array $user, ?string $id, array $input): array
         $lock->execute([$id]);
     }
     $old = $id !== null ? stores_find($pdo,$id) : null;
+    if ($old && $old['deletedAt'] !== null && array_keys($input) === ['showInSwitcher']) {
+        if (!is_bool($input['showInSwitcher'])) throw new DomainException('Trạng thái hiển thị quầy không hợp lệ.',422);
+        $pdo->prepare('UPDATE stores SET show_in_switcher=?,updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([(int)$input['showInSwitcher'],$id]);
+        $saved = stores_find($pdo,$id);
+        if ($ownsTransaction) $pdo->commit();
+        return $saved;
+    }
     if ($id !== null && (!$old || $old['deletedAt'] !== null)) throw new DomainException('Quầy không tồn tại.',404);
     $values = array_merge($old ?? ['showInSwitcher'=>true,'showInRevenue'=>false,'name'=>'', 'address'=>'', 'isTakeAway'=>false, 'isActive'=>true, 'takeawayPrintingEnabled'=>false,'takeawayShiftEnabled'=>false,'takeawayShiftCount'=>1,'takeawayFinalShift'=>1],$input);
     foreach (['name'=>255,'address'=>500] as $field=>$limit) {
