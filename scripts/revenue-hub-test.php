@@ -54,3 +54,18 @@ $p->exec('UPDATE stores SET show_in_revenue=0');
 $empty=revenue_tn($p,'2026-10-25','2026-10-25','all');
 check($empty['stores']===[] && $empty['totals']['revenue']===0.0 && $empty['totals']['expense']===0.0,'No selected stores returns zero totals');
 echo "PASS revenue store visibility\n";
+
+$p->exec("ALTER TABLE bill_items ADD COLUMN name TEXT;
+INSERT INTO stores(id,name,show_in_revenue) VALUES('farm','Farm',1);
+INSERT INTO categories VALUES('tickets','Vé farm',0);
+INSERT INTO products VALUES('farm','adult','tickets'),('farm','free','tickets'),('farm','drink','drink');
+INSERT INTO bills VALUES('farm-sale','farm',NULL,240000,'completed','cash','2026-10-25 08:00:00'),
+('farm-cancel','farm',NULL,120000,'cancelled','cash','2026-10-25 09:00:00');
+INSERT INTO bill_items VALUES('farm-sale','adult',2,0,'Vé người lớn'),('farm-sale','free',3,0,'Vé miễn phí'),
+('farm-sale','drink',1,1,'Nước'),('farm-cancel','adult',1,0,'Vé người lớn');");
+$farm = revenue_tn($p,'2026-10-25','2026-10-25','farm');
+$ticketCounts = array_column($farm['tickets'], 'quantity', 'code');
+check($ticketCounts === ['free'=>3.0,'adult'=>2.0] || $ticketCounts === ['adult'=>2.0,'free'=>3.0], 'Tickets include free admissions and exclude cancelled bills and drinks');
+check(count(revenue_tn($p,'2026-10-25','2026-10-25','all')['tickets']) === 2, 'All stores includes Farm tickets');
+check(revenue_tn($p,'2026-10-26','2026-10-26','farm')['tickets'] === [], 'No tickets outside selected dates');
+echo "PASS Farm ticket quantities\n";

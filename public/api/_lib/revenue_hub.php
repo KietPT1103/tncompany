@@ -71,6 +71,17 @@ function revenue_tn(PDO $pdo, string $from, string $to, string $store): array
     }
     $join = ' LEFT JOIN cashier_shifts s ON s.id=b.shift_id AND s.store_id=b.store_id ';
     $join .= $sessionJoin;
+    $openedFilter = 's.opened_at>=? AND s.opened_at<?';
+    $openedParams = [$start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s')];
+    $openedStores = $store === 'all' ? array_column($stores, 'id') : [$store];
+    $openedFilter .= $openedStores ? ' AND s.store_id IN (' . implode(',', array_fill(0, count($openedStores), '?')) . ')' : ' AND 1=0';
+    array_push($openedParams, ...$openedStores);
+    $opened = $pdo->prepare("SELECT DATE(s.opened_at) AS day,$shift AS shift_type FROM cashier_shifts s $sessionJoin WHERE $openedFilter");
+    $opened->execute($openedParams);
+    foreach ($opened->fetchAll() as $row) {
+        $days[$row['day']]['openedShifts'][] = $row['shift_type'];
+        $days[$row['day']]['shifts'][$row['shift_type']] ??= revenue_empty();
+    }
     $statement = $pdo->prepare("SELECT DATE(b.created_at) AS day,$shift AS shift_type,
         SUM(b.total) AS revenue,COUNT(*) AS bills,
         SUM(CASE WHEN b.payment_method='transfer' THEN b.total ELSE 0 END) AS transfer,
@@ -119,6 +130,22 @@ function revenue_tn(PDO $pdo, string $from, string $to, string $store): array
             $days[$row['day']]['shifts'][$row['shift_type']][$row['voucher_type']] += (float)$row['amount'];
         }
     }
+    $tickets = [];
+    if (in_array('farm', $store === 'all' ? array_column($stores, 'id') : [$store], true)) {
+        $statement = $pdo->prepare("SELECT i.menu_id, i.name, c.name AS category, SUM(i.quantity) AS quantity
+            FROM bill_items i JOIN bills b ON b.id=i.bill_id
+            LEFT JOIN products p ON p.product_code=i.menu_id AND p.store_id=b.store_id
+            LEFT JOIN categories c ON c.id=p.category_id
+            WHERE $filter AND b.store_id='farm' AND b.status='completed' AND i.quantity>0
+            GROUP BY i.menu_id,i.name,c.name ORDER BY i.name");
+        $statement->execute($params);
+        foreach ($statement->fetchAll() as $row) {
+            if (revenue_category((string)($row['category'] ?? '')) !== 've farm') continue;
+            $code = (string)$row['menu_id'];
+            $tickets[$code] ??= ['code' => $code, 'name' => (string)$row['name'], 'quantity' => 0.0];
+            $tickets[$code]['quantity'] += (float)$row['quantity'];
+        }
+    }
     $totals = revenue_empty();
     foreach ($days as &$day) {
         foreach ($day['shifts'] as $metrics) {
@@ -128,7 +155,7 @@ function revenue_tn(PDO $pdo, string $from, string $to, string $store): array
     }
     unset($day);
     return ['version' => 1, 'source' => 'tnservice', 'from' => $from, 'to' => $to,
-        'updatedAt' => gmdate(DATE_ATOM), 'totals' => $totals, 'days' => array_reverse(array_values($days)), 'stores' => $stores];
+        'updatedAt' => gmdate(DATE_ATOM), 'totals' => $totals, 'tickets' => array_values($tickets), 'days' => array_reverse(array_values($days)), 'stores' => $stores];
 }
 
 // Adding a source requires an explicit server allowlist entry and a frontend renderer.

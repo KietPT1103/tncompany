@@ -42,11 +42,23 @@ export function TnReport({ data, allStores = false }: { data: RevenueReport; all
         <div className="mt-2 flex justify-between text-[11px] text-emerald-200"><span>{data.from.split('-').reverse().join('/')}</span><span>{data.to.split('-').reverse().join('/')}</span></div>
       </>}
     </section>
-    <div className="grid grid-cols-2 gap-3">
-      <Stat label="Ly nước" value={t.cups} icon={Coffee} count color="text-amber-700" />
-      <Stat label="Bánh" value={t.bakery} icon={CakeSlice} count color="text-rose-700" />
-    </div>
+    {(t.cups > 0 || t.bakery > 0) && <div className="grid grid-cols-2 gap-3">
+      {t.cups > 0 && <Stat label="Ly nước" value={t.cups} icon={Coffee} count color="text-amber-700" />}
+      {t.bakery > 0 && <Stat label="Bánh" value={t.bakery} icon={CakeSlice} count color="text-rose-700" />}
+    </div>}
     <Payments totals={t} />
+    {!!data.tickets?.length && <details className="group rounded-2xl border border-slate-200 bg-white">
+      <summary className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl p-4 hover:bg-slate-50 sm:p-5 ${focus}`}>
+        <h2 className="text-base font-bold text-slate-900">Vé Farm đã bán</h2>
+        <span className="text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true">⌄</span>
+      </summary>
+      <dl className="divide-y divide-slate-100 border-t border-slate-100 px-4 pb-2 sm:px-5">
+        {data.tickets.map(ticket => <div key={ticket.code} className="flex items-start justify-between gap-4 py-3 text-sm">
+          <dt className="min-w-0 break-words text-slate-700">{ticket.name}</dt>
+          <dd className="shrink-0 font-bold text-emerald-800 tabular-nums">{number(ticket.quantity)} vé</dd>
+        </div>)}
+      </dl>
+    </details>}
     <div className="grid grid-cols-2 gap-3">
       <Stat label="Tổng chi" value={t.expense} icon={ArrowUpRight} color="text-rose-700" />
       <Stat label="Thu khác" value={t.income} icon={Receipt} />
@@ -55,14 +67,14 @@ export function TnReport({ data, allStores = false }: { data: RevenueReport; all
     <h2 className="pt-2 text-base font-bold text-slate-900">Theo ngày & ca</h2>
     {data.days.map(day => <details key={day.date} open={data.days.length === 1 || undefined} className="group rounded-2xl border border-slate-200 bg-white">
       <summary className={`flex min-h-16 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-4 hover:bg-slate-50 ${focus}`}>
-        <span className="text-sm font-semibold text-slate-800">{dateLabel(day.date)}<span className="mt-1 block text-xs font-normal text-slate-500">{number(day.totals.cups)} ly · {number(day.totals.bakery)} bánh</span></span>
+        <span className="text-sm font-semibold text-slate-800">{dateLabel(day.date)}{(day.totals.cups > 0 || day.totals.bakery > 0) && <span className="mt-1 block text-xs font-normal text-slate-500">{[day.totals.cups > 0 ? `${number(day.totals.cups)} ly` : null, day.totals.bakery > 0 ? `${number(day.totals.bakery)} bánh` : null].filter(Boolean).join(' · ')}</span>}</span>
         <span className="text-right text-sm font-bold text-emerald-800 tabular-nums">{money(day.totals.revenue)}<span className="ml-2 inline-block text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true">⌄</span></span>
       </summary>
       <div className="space-y-3 border-t border-slate-100 p-3">
-        {Object.entries(day.shifts || {}).filter(([key, values]) => key.startsWith('shift_') || Object.values(values).some(Boolean)).map(([key, values]) => <section key={key} className="rounded-xl bg-slate-50 p-3">
+        {Object.entries(day.shifts || {}).filter(([key, values]) => day.openedShifts?.includes(key) || Object.values(values).some(Boolean)).map(([key, values]) => <section key={key} className="rounded-xl bg-slate-50 p-3">
           <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-sm font-semibold text-slate-800">{labels[key] || (/^shift_\d+$/.test(key) ? `Ca ${key.slice(6)}` : key)}</h3><strong className="text-sm tabular-nums">{money(values.revenue)}</strong></div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-            {([['Ly nước', values.cups, true], ['Bánh', values.bakery, true], ['Tiền mặt', values.cash], ['Chuyển khoản', values.transfer], ['Tổng chi', values.expense], ['Thu khác', values.income]] as const).map(([label, value, count]) => <div key={label} className="flex flex-wrap justify-between gap-1"><dt className="text-slate-500">{label}</dt><dd className="font-semibold text-slate-800 tabular-nums">{count ? number(value) : money(value)}</dd></div>)}
+            {([['Ly nước', values.cups, true], ['Bánh', values.bakery, true], ['Tiền mặt', values.cash], ['Chuyển khoản', values.transfer], ['Tổng chi', values.expense], ['Thu khác', values.income]] as const).filter(([, value, count]) => !count || value > 0).map(([label, value, count]) => <div key={label} className="flex flex-wrap justify-between gap-1"><dt className="text-slate-500">{label}</dt><dd className="font-semibold text-slate-800 tabular-nums">{count ? number(value) : money(value)}</dd></div>)}
           </dl>
         </section>)}
       </div>

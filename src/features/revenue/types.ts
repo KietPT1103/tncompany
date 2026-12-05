@@ -3,6 +3,7 @@ export type RevenueDay = {
   date: string;
   totals: Metrics;
   shifts?: Record<string, Metrics>;
+  openedShifts?: string[];
   transactions?: Array<{ type: string; code: string; room: string; amount: number; time: string; payment: string | null }>;
 };
 export type RevenueReport = {
@@ -13,6 +14,7 @@ export type RevenueReport = {
   updatedAt: string;
   totals: Metrics;
   days: RevenueDay[];
+  tickets?: Array<{ code: string; name: string; quantity: number }>;
   cashflow?: RevenueCashflow;
   stores?: Array<{ id: string; name: string }>;
 };

@@ -14,19 +14,19 @@ function Subtraction({ gross, cost, net, large = false }: {
       <dt className="text-sm text-slate-600">Tiền bàn giao</dt>
       <dd className="break-words text-right text-lg font-semibold text-slate-900">{cash(gross)}</dd>
     </div>
-    <div className="flex items-center justify-between gap-3">
+    {cost !== null && <div className="flex items-center justify-between gap-3">
       <dt className="text-sm text-slate-600">Tổng chi ngoài</dt>
       <dd className="break-words text-right text-lg font-semibold text-rose-700">
         <span className="mr-2" aria-hidden="true">{cost !== null && cost < 0 ? '+' : '−'}</span>
         {cash(cost === null ? null : Math.abs(cost))}
       </dd>
-    </div>
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-slate-300 pt-3">
+    </div>}
+    {cost !== null && <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-slate-300 pt-3">
       <dt className="text-sm font-bold text-slate-800">Bàn giao sau chi</dt>
       <dd className={`break-words text-right font-extrabold tracking-tight ${large ? 'text-2xl' : 'text-xl'} ${net !== null && net < 0 ? 'text-rose-700' : 'text-emerald-800'}`}>
         {cash(net)}
       </dd>
-    </div>
+    </div>}
   </dl>;
 }
 
@@ -34,13 +34,13 @@ function DayDetail({ day }: { day: CashflowDay }) {
   return <details className="group rounded-xl border border-slate-200 bg-white">
     <summary className={`flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm ${focus}`}>
       <span className="font-semibold text-slate-700">{date(day.date)}</span>
-      <span className="flex items-center gap-2 font-bold text-emerald-900">{cash(day.netHandover)}<ChevronDown className="h-4 w-4 shrink-0 text-slate-400 group-open:rotate-180" aria-hidden="true" /></span>
+      <span className="flex items-center gap-2 font-bold text-emerald-900">{cash(day.outsideExpense === null ? day.grossHandover : day.netHandover)}<ChevronDown className="h-4 w-4 shrink-0 text-slate-400 group-open:rotate-180" aria-hidden="true" /></span>
     </summary>
     <div className="space-y-4 border-t border-slate-100 p-3">
       <Subtraction gross={day.grossHandover} cost={day.outsideExpense} net={day.netHandover} />
-      {!day.complete && <p className="text-xs text-amber-800">Chưa đủ dữ liệu sheet chi.</p>}
+      {!day.complete && day.outsideExpense !== null && <p className="text-xs text-amber-800">Chưa đủ dữ liệu sheet chi.</p>}
       {day.shifts.map(shift => <div key={shift.id} className="rounded-lg bg-slate-50 px-3 py-2.5 text-xs">
-        <div className="flex items-center justify-between gap-2"><span className="font-semibold text-slate-700">{shift.label}{shift.status === 'provisional' ? ' · Tạm tính' : ''}</span><strong className="text-sm text-slate-900 tabular-nums">{cash(shift.netHandover)}</strong></div>
+        <div className="flex items-center justify-between gap-2"><span className="font-semibold text-slate-700">{shift.label}{shift.status === 'provisional' ? ' · Tạm tính' : ''}</span><strong className="text-sm text-slate-900 tabular-nums">{cash(shift.outsideExpense === null || day.outsideExpense === null ? shift.handover : shift.netHandover)}</strong></div>
         {shift.transferOut > 0 && <p className="mt-1 text-slate-500">Đã chuyển sang ca khác {cash(shift.transferOut)}</p>}
         {shift.transferIn > 0 && <p className="mt-1 text-slate-500">Đã thu từ ca trước {cash(shift.transferIn)}</p>}
         {shift.outsideExpense !== null && shift.outsideExpense !== 0 && <p className="mt-1 text-slate-500">Đã trừ chi ngoài {cash(shift.outsideExpense)}</p>}
@@ -73,13 +73,13 @@ export default function CashflowPanel({ data, allStores = false, stores = [] }: 
   return <section aria-label="Dòng tiền thực tế" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-base font-bold text-slate-900">Dòng tiền thực tế</h2>
-      {!data.complete ? <span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800">{partial && known ? 'Tạm tính' : 'Chưa đủ dữ liệu'}</span>
-        : data.provisional ? <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] text-slate-600">Tạm tính</span>
+      {!data.complete ? outsideExpense !== null || count > 0 ? <span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800">{partial && known ? 'Tạm tính' : 'Chưa đủ dữ liệu'}</span>
+        : null : data.provisional ? <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] text-slate-600">Tạm tính</span>
           : stale ? <span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] text-amber-800">Sheet chưa cập nhật</span> : null}
     </div>
     <Subtraction gross={data.grossHandover} cost={outsideExpense} net={netHandover} large />
     {partial && known && <p className="text-xs text-amber-800">Tạm tính theo các khoản chi đã đồng bộ. Một số quầy/ngày chưa có đủ dữ liệu chi ngoài.</p>}
-    <details data-expense-list className="group rounded-xl border border-slate-200 bg-slate-50">
+    {(outsideExpense !== null || count > 0) && <details data-expense-list className="group rounded-xl border border-slate-200 bg-slate-50">
       <summary className={`flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-3 text-sm ${focus}`}>
         <span className="font-semibold text-slate-700">Chi ngoài{count > 0 ? ` · ${count} khoản` : ''}</span>
         <span className="flex items-center gap-2 font-bold text-slate-800 tabular-nums">{cash(outsideExpense)}<ChevronDown className="h-4 w-4 shrink-0 text-slate-400 group-open:rotate-180" aria-hidden="true" /></span>
@@ -100,7 +100,7 @@ export default function CashflowPanel({ data, allStores = false, stores = [] }: 
           </ul>
         </div>)}
       </div>
-    </details>
+    </details>}
     <details className="group border-t border-slate-100 pt-2">
       <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-between rounded-lg text-sm font-semibold text-slate-700 ${focus}`}>
         Bàn giao từng ngày, từng ca<ChevronDown className="h-4 w-4 text-slate-400 group-open:rotate-180" aria-hidden="true" />
