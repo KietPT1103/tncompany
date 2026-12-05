@@ -20,8 +20,6 @@ public static class TicketLayout
         var d=job.Document;
         if (job.Kind=="shift-slip") {
             var rows=new List<TicketLine>();
-            if (Text(d,"reprint").Equals("true",StringComparison.OrdinalIgnoreCase))
-                rows.Add(new("BẢN IN LẠI",true,TicketStyle.Center));
             foreach (var row in d.GetProperty("lines").EnumerateArray())
                 rows.Add(new(Text(row,"text"),row.GetProperty("bold").GetBoolean(),TicketStyle.Body,Text(row,"value")));
             return rows;

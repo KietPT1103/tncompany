@@ -66,4 +66,6 @@ check(count(takeaway_print_list($pdo,'disco1'))===1,'close retry creates one shi
 check(takeaway_print_claim($pdo,'disco1','LABEL',['label'])['item']===null,'label printer cannot claim shift slip');
 check(takeaway_print_claim($pdo,'disco1','OLD',['receipt','label'])['item']===null,'old helper leaves shift slip pending');
 check(takeaway_print_claim($pdo,'disco1','BILL',['receipt','shift-slip'])['item']['document']===$slip,'bill helper receives complete shift slip');
+check(takeaway_print_shift_document($pdo,'disco1','S1',[['text'=>'Changed','value'=>'','bold'=>false]])['lines']===$slip['lines'],'Shift reprints reuse original lines instead of rebuilding layout');
+check(takeaway_print_shift_document($pdo,'other','S1',[])['lines']===[],'Original shift layout cannot cross stores');
 echo "Takeaway printing tests passed\n";

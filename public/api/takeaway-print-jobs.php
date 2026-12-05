@@ -42,7 +42,9 @@ try {
             if (!preg_match('/^[A-Za-z0-9_-]{16,64}$/D', $body['requestId'])) throw new DomainException('Mã in lại không hợp lệ.');
             $key .= ':'.$body['requestId'];
         }
-        takeaway_print_insert(db(), $storeId, $shiftId, $key, 'shift-slip', ['lines'=>$lines,'reprint'=>isset($body['requestId'])]);
+        $document=takeaway_print_shift_document(db(),$storeId,$shiftId,$lines);
+        $document['reprint']=isset($body['requestId']);
+        takeaway_print_insert(db(), $storeId, $shiftId, $key, 'shift-slip', $document);
         respond_ok(['queued'=>true]);
     }
     if($action==='claim') {

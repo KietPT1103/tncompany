@@ -42,6 +42,15 @@ function takeaway_print_has_receipt(PDO $pdo,string $storeId,string $billId): bo
     $q->execute([$storeId,$billId]); return $q->fetchColumn()!==false;
 }
 
+/** Reuse the first saved closing slip, including its row order and emphasis. */
+function takeaway_print_shift_document(PDO $pdo,string $storeId,string $shiftId,array $fallbackLines): array
+{
+    $query=$pdo->prepare("SELECT document_json FROM takeaway_print_jobs WHERE store_id=? AND bill_id=? AND kind='shift-slip' ORDER BY queue_order,id LIMIT 1");
+    $query->execute([$storeId,$shiftId]);
+    $json=$query->fetchColumn();
+    return $json===false ? ['lines'=>$fallbackLines] : json_decode($json,true,512,JSON_THROW_ON_ERROR);
+}
+
 function takeaway_print_insert(PDO $pdo,string $storeId,string $billId,string $key,string $kind,array $document,string $error=''): void
 {
     $existing=$pdo->prepare('SELECT id FROM takeaway_print_jobs WHERE job_key=?'); $existing->execute([$key]);
