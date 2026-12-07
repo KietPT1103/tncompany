@@ -5066,8 +5066,8 @@ export default function CafePosPage() {
                   {reportStoreName || RECEIPT_STORE_INFO[storeId]?.title || storeId}
                 </p>
               </div>
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="min-w-[150px] flex-1 lg:flex-none">
+              <div className="flex min-w-0 flex-wrap items-end gap-2">
+                <label className="w-full min-w-0 sm:w-auto sm:min-w-[190px] sm:flex-1 lg:flex-none">
                   <span className="mb-1 block text-xs font-semibold text-slate-500">Ngày báo cáo</span>
                   <input
                     type="date"
@@ -5079,10 +5079,10 @@ export default function CafePosPage() {
                       setDailyReportDate(value);
                       void loadDailyReport(value, dailyReportShift);
                     }}
-                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:opacity-60"
+                    className="block h-9 w-full min-w-0 max-w-full rounded-md border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:opacity-60 sm:text-sm"
                   />
                 </label>
-                <label className="min-w-[130px] flex-1 lg:flex-none">
+                <label className="w-full min-w-0 sm:w-auto sm:min-w-[130px] sm:flex-1 lg:flex-none">
                   <span className="mb-1 block text-xs font-semibold text-slate-500">Phạm vi báo cáo</span>
                   <select
                     value={dailyReportShift}
@@ -5092,7 +5092,7 @@ export default function CafePosPage() {
                       setDailyReportShift(value);
                       void loadDailyReport(dailyReportDate, value);
                     }}
-                    className="h-9 w-full cursor-pointer rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="block h-9 w-full min-w-0 cursor-pointer rounded-md border border-slate-300 bg-white px-3 text-base font-semibold text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
                   >
                     <option value="all">Cả ngày</option>
                     <option value="shift_1">Ca 1</option>
