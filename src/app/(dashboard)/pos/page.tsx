@@ -1,6 +1,6 @@
 import { printShiftSlip, usesShiftSlipPrinter } from "@/services/printShiftSlip";
 import { shiftHandoverReportHtml } from '@/features/stores/shiftHandoverReport';
-import { loadDailyReportData } from '@/services/dailyReportService';
+import { getFinalTillBalance, loadDailyReportData, showsStandardDailyHandover } from '@/services/dailyReportService';
 import { closedShiftHandoverHtml } from '@/features/stores/closedShiftHandover';
 import { getDailyPosStock, type DailyPosStock } from "@/services/posDailyStock";
 import { apiRequest as linkedStockRequest } from "@/lib/api";
@@ -284,6 +284,7 @@ export default function CafePosPage() {
     (role === "user" || role === "server" || role === "bartender") && assignedStoreId
       ? assignedStoreId
       : selectedStoreId;
+  const reportStoreName = stores.find(store => store.id === storeId)?.name;
   const [linkedStock,setLinkedStock]=useState<Record<string,{received:number;quantity:number}>>({});
   useEffect(()=>{let active=true;const load=()=>linkedStockRequest<{items:Array<{posCode:string;received:number;quantity:number}>}>(`/inventory-pos-stock.php?storeId=${encodeURIComponent(storeId)}`).then(data=>{if(active)setLinkedStock(Object.fromEntries(data.items.map(item=>[item.posCode,item])))}).catch(()=>{if(active)setLinkedStock({})});void load();const timer=window.setInterval(load,15000);window.addEventListener('focus',load);window.addEventListener('pos-stock-changed',load);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',load);window.removeEventListener('pos-stock-changed',load)}},[storeId]);
   const isHotpotStore = storeId === HOTPOT_STORE_ID;
@@ -3239,6 +3240,8 @@ export default function CafePosPage() {
     [dailyReportBills, dailyReportShifts, dailyReportVouchers]
   );
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
+  const showStandardDailyHandover = showsStandardDailyHandover(reportStoreName, dailyReportShift);
+  const finalTillBalance = showStandardDailyHandover ? getFinalTillBalance(storeId, dailyReportShifts) : null;
   const dailyTillRevenue = dailyReport
     ? dailyOpeningCash + dailyReport.cashSales + dailyReport.incomeVouchers - dailyReport.expenseVouchers
     : dailyOpeningCash;
@@ -5060,7 +5063,7 @@ export default function CafePosPage() {
               <div>
                 <h3 className="text-xl font-bold text-slate-900">Báo cáo cuối ngày</h3>
                 <p className="text-sm text-slate-500">
-                  {stores.find(item => item.id === storeId)?.name || RECEIPT_STORE_INFO[storeId]?.title || storeId}
+                  {reportStoreName || RECEIPT_STORE_INFO[storeId]?.title || storeId}
                 </p>
               </div>
               <div className="flex flex-wrap items-end gap-2">
@@ -5197,6 +5200,21 @@ export default function CafePosPage() {
                         <div className="flex justify-between"><span>Doanh thu két</span><strong>{formatCurrency(dailyTillRevenue)} đ</strong></div>
                         <div className="flex justify-between"><span>Tiền dư</span><strong className="text-emerald-700">+{formatCurrency(dailyCashSurplus)} đ</strong></div>
                         <div className="flex justify-between border-t pt-2"><span>Tiền bàn giao{dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : ""}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
+                        {showStandardDailyHandover && (
+                          <div className="flex justify-between gap-2">
+                            <span>Tiền bàn giao chuẩn</span>
+                            {finalTillBalance === null ? (
+                              <span className="text-right text-slate-600">Chưa có tiền chốt ca cuối</span>
+                            ) : (
+                              <strong className="text-right text-sky-700">
+                                {formatCurrency(Math.max(0, finalTillBalance))} đ
+                                {finalTillBalance < 0 && (
+                                  <span className="text-rose-700"> (âm {formatCurrency(-finalTillBalance)} đ)</span>
+                                )}
+                              </strong>
+                            )}
+                          </div>
+                        )}
                         <div className="border-t pt-2 flex justify-between"><span>Phiếu thu ({dailyReportVouchers.filter((voucher) => !voucher.isCancelled && voucher.type === "income").length})</span><strong className="text-emerald-700">+{formatCurrency(dailyReport.incomeVouchers)} đ</strong></div>
                         <div className="flex justify-between"><span>Phiếu chi ({dailyReportVouchers.filter((voucher) => !voucher.isCancelled && voucher.type === "expense").length})</span><strong className="text-rose-700">-{formatCurrency(dailyReport.expenseVouchers)} đ</strong></div>
                         {dailyReportVouchers.filter(v => !v.isCancelled && v.sourceShiftId).map(v => <p key={v.id} className="text-xs text-slate-500">{transferVoucherNote(v)}</p>)}

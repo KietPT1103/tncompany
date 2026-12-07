@@ -59,3 +59,32 @@ for (const shiftType of ['all', 'shift_1']) {
   assert.deepEqual(result.vouchers.map(voucher => voucher.id), ['vouchers-after-midnight']);
 }
 console.log('PASS daily report excludes previous-day shifts and includes selected shifts beyond midnight');
+
+for (const name of ['Bậu', 'Disco 1', 'Disco1', 'Cà Go', 'CÀ GO']) {
+  assert.equal(daily.showsStandardDailyHandover(name, 'all'), true, name);
+  assert.equal(daily.showsStandardDailyHandover(name, 'shift_3'), false, name);
+}
+for (const name of ['Disco 2', 'Disco 10', 'Cà Go 2', 'Cà phê', 'Tiệm Lẩu', 'Farm', 'Tiệm bánh', undefined]) {
+  assert.equal(daily.showsStandardDailyHandover(name, 'all'), false, name);
+}
+
+const storeId = 'store-bau';
+const finalShift = { storeId, shiftType: 'shift_3', status: 'closed', closingCash: 888_000 };
+const earlierShift = { storeId, shiftType: 'shift_1', status: 'closed', closingCash: 1_279_000 };
+const otherStoreShift = { ...finalShift, storeId: 'store-disco', closingCash: 1_900_000, openedAt: { seconds: 30 } };
+assert.equal(daily.getFinalTillBalance(storeId, [earlierShift, finalShift, otherStoreShift]), -112_000);
+assert.equal(daily.getFinalTillBalance(storeId, [otherStoreShift]), null);
+assert.equal(daily.getFinalTillBalance(storeId, [{ ...finalShift, closingCash: 0 }]), -1_000_000);
+assert.equal(daily.getFinalTillBalance(storeId, [{ ...finalShift, closingCash: 1_000_000 }]), 0);
+assert.equal(daily.getFinalTillBalance(storeId, [{ ...finalShift, closingCash: 1_655_000 }]), 655_000);
+assert.equal(daily.getFinalTillBalance(storeId, [earlierShift]), null);
+assert.equal(daily.getFinalTillBalance(storeId, [{ ...finalShift, closingCash: null }]), null);
+assert.equal(daily.getFinalTillBalance(storeId, [
+  { ...finalShift, openedAt: { seconds: 20 }, status: 'open' },
+  { ...finalShift, openedAt: { seconds: 10 }, closingCash: 1_655_000 },
+]), null, 'A reopened final shift must be closed again');
+assert.equal(daily.getFinalTillBalance(storeId, [
+  { ...finalShift, businessCycleId: 'cycle', isFinalShift: false },
+  { ...earlierShift, shiftType: 'shift_2', businessCycleId: 'cycle', isFinalShift: true },
+]), 279_000);
+console.log('PASS final till balance includes shortages and surpluses against the reserve');

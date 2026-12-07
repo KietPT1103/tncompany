@@ -1,6 +1,31 @@
 import { getAllBills } from './billService';
 import { getAllCashVouchers } from './cashVoucherService';
-import { getShiftsForReport, type ShiftType } from './shiftService';
+import { getShiftsForReport, type CashierShift, type ShiftType } from './shiftService';
+
+const STANDARD_TILL_RESERVE = 1_000_000;
+const STANDARD_HANDOVER_STORES = new Set(['bậu', 'disco 1', 'cà go']);
+
+export function showsStandardDailyHandover(storeName: string | undefined, shiftType: ShiftType | 'all'): boolean {
+  if (shiftType !== 'all' || !storeName) return false;
+  const name = storeName.trim().normalize().toLowerCase()
+    .replace(/^disco[ _-]*1$/, 'disco 1')
+    .replace(/\s+/g, ' ');
+  return STANDARD_HANDOVER_STORES.has(name);
+}
+
+export function getFinalTillBalance(storeId: string, shifts: CashierShift[]): number | null {
+  let finalShift: CashierShift | undefined;
+  for (const shift of shifts) {
+    if (shift.storeId !== storeId) continue;
+    const isFinal = shift.businessCycleId ? shift.isFinalShift : shift.shiftType === 'shift_3';
+    if (isFinal && (shift.openedAt?.seconds ?? 0) >= (finalShift?.openedAt?.seconds ?? 0)) {
+      finalShift = shift;
+    }
+  }
+
+  if (finalShift?.status !== 'closed' || finalShift.closingCash == null) return null;
+  return finalShift.closingCash - STANDARD_TILL_RESERVE;
+}
 
 export async function loadDailyReportData(options: {
   storeId: string; startDate: Date; endDate: Date; shiftType: ShiftType | 'all';
