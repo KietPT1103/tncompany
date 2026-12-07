@@ -5209,7 +5209,7 @@ export default function CafePosPage() {
                               <strong className="text-right text-sky-700">
                                 {formatCurrency(Math.max(0, finalTillBalance))} đ
                                 {finalTillBalance < 0 && (
-                                  <span className="text-rose-700"> (âm {formatCurrency(-finalTillBalance)} đ)</span>
+                                  <span className="text-rose-700"> ({formatCurrency(finalTillBalance)} đ)</span>
                                 )}
                               </strong>
                             )}
