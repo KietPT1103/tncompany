@@ -5069,18 +5069,21 @@ export default function CafePosPage() {
               <div className="flex min-w-0 flex-wrap items-end gap-2">
                 <label className="w-full min-w-0 sm:w-auto sm:min-w-[190px] sm:flex-1 lg:flex-none">
                   <span className="mb-1 block text-xs font-semibold text-slate-500">Ngày báo cáo</span>
-                  <input
-                    type="date"
-                    value={dailyReportDate}
-                    disabled={isLoadingDailyReport}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      if (!value) return;
-                      setDailyReportDate(value);
-                      void loadDailyReport(value, dailyReportShift);
-                    }}
-                    className="block h-9 w-full min-w-0 max-w-full rounded-md border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:opacity-60 sm:text-sm"
-                  />
+                  {/* iOS WebKit can add the date input's padding outside its declared width. */}
+                  <span className="flex h-9 min-w-0 items-center overflow-hidden rounded-md border border-slate-300 bg-white px-3 focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-100">
+                    <input
+                      type="date"
+                      value={dailyReportDate}
+                      disabled={isLoadingDailyReport}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (!value) return;
+                        setDailyReportDate(value);
+                        void loadDailyReport(value, dailyReportShift);
+                      }}
+                      className="block h-full w-full min-w-0 max-w-full appearance-none border-0 bg-transparent p-0 text-base text-slate-900 outline-none disabled:opacity-60 sm:text-sm [&::-webkit-date-and-time-value]:text-left"
+                    />
+                  </span>
                 </label>
                 <label className="w-full min-w-0 sm:w-auto sm:min-w-[130px] sm:flex-1 lg:flex-none">
                   <span className="mb-1 block text-xs font-semibold text-slate-500">Phạm vi báo cáo</span>
