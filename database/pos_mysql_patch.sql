@@ -163,6 +163,7 @@ CREATE TABLE IF NOT EXISTS live_orders (
   store_id VARCHAR(32) NOT NULL,
   order_key VARCHAR(100) NOT NULL,
   status ENUM('open', 'closed') NOT NULL DEFAULT 'open',
+  disco_gifts TEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uniq_live_orders_store_key (store_id, order_key),

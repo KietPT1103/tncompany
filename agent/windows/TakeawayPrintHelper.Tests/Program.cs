@@ -42,6 +42,22 @@ Check(styledBill.Any(x=>x.Style==TicketStyle.Item && x.Cells![2]=="2" && x.Cells
 Check(styledBill.Any(x=>x.Text=="Tổng tiền hàng:" && x.RightText=="50.000 đ"),"gross total is payable plus discount, not payable twice discounted");
 Check(styledBill.Any(x=>x.Text=="Tổng cộng:" && x.RightText=="45.000 đ"),"net total preserved");
 Check(!styledBill.Any(x=>x.Text.Contains("ongquanxincamon") || x.Text.Contains("0772")),"no cafe contact or wifi copied to another store");
+var promoJob = new Job("promo","D1","receipt","pending",JsonDocument.Parse("""
+    {"storeName":"Disco 1","bill":{"id":"D1","tableNumber":"T01","items":[
+      {"name":"Coldbrew Chanh Vàng","quantity":1,"price":35000,"lineTotal":35000},
+      {"name":"Hồng Trà Nguyên Vị","quantity":4,"price":25000,"lineTotal":100000},
+      {"name":"Lục Trà Bí Đao","quantity":5,"price":0,"lineTotal":0,"note":"Ly tặng · Mua 1 tặng 1"}
+    ],"total":135000,"paymentMethod":"cash","cashReceived":150000,"changeAmount":15000}}
+    """).RootElement,"");
+var promoReceipt = TicketLayout.Lines(promoJob);
+Check(promoReceipt.Any(row=>row.Style==TicketStyle.Item && row.Cells!.SequenceEqual(new[]{"Lục Trà Bí Đao","0","5","0"})),"gift quantities and zero prices appear on the bill");
+Check(promoReceipt.Any(row=>row.Style==TicketStyle.Note && row.Text.Contains("Ly tặng · Mua 1 tặng 1")),"receipt identifies promotional drinks");
+Check(promoReceipt.Any(row=>row.Style==TicketStyle.Total && row.RightText=="135.000 đ"),"bill total excludes gift value");
+Check(promoReceipt.Any(row=>row.Text=="Tiền trả lại:" && row.RightText=="15.000 đ"),"bill prints the correct cash change");
+var promoApi = new FakeApi(promoJob);
+var promoPrinter = new FakePrinter();
+await new Worker(promoApi,promoPrinter,new MemoryJournal()).OnceAsync(new Dictionary<string,string>{{"receipt","BILL"},{"label","LABEL"}});
+Check(promoPrinter.Calls==1 && promoPrinter.LastPrinter=="BILL" && promoApi.LastStatus=="printed","promotion receipt is routed to the bill printer once");
 Check(lines.Any(x=>x.Style==TicketStyle.LabelTitle && x.Text=="Trà đào"),"label emphasizes product name");
 foreach(var tableName in new[]{"T1","Bàn T1"}) {
     var tableDocument=JsonSerializer.SerializeToElement(new {storeName="Xe",bill=new {id="B2",tableNumber=tableName},item=new {name="Trà đào",note="Ít đá"},labelNumber=1,labelTotal=1});
@@ -93,6 +109,6 @@ sealed class FakeApi(Job job):IJobApi {
  public Task<Claim?> ClaimAsync(string[] kinds) {Kinds=kinds;var j=Job;Job=null;return Task.FromResult(j is null?null:new Claim(j,"claim"));}
  public Task FinishAsync(Completion c) {if(FailFinish)throw new Exception("offline");LastStatus=c.Status;return Task.CompletedTask;}
 }
-sealed class FakePrinter:IJobPrinter {public int Calls; public bool Throws; public void Print(Job job,string name) {Calls++;if(Throws)throw new Exception("spool uncertain");}}
+sealed class FakePrinter:IJobPrinter {public int Calls; public bool Throws; public string LastPrinter=""; public void Print(Job job,string name) {Calls++;LastPrinter=name;if(Throws)throw new Exception("spool uncertain");}}
 sealed class MemoryJournal:IJournal {public Completion? Current; public Completion? Read()=>Current; public void Write(Completion c)=>Current=c;public void Clear()=>Current=null;}
 sealed class BrokenJournal:IJournal {public Completion? Read()=>null;public void Write(Completion c)=>throw new IOException("disk full");public void Clear(){}}

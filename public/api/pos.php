@@ -789,9 +789,13 @@ if ($method === 'POST' && $resource === 'bills') {
         respond_ok(['id' => $existingBillId, 'idempotent' => true, 'printQueued'=>$takeawayQueueStore && takeaway_print_has_receipt(db(),$posStoreId,$existingBillId)], 200);
     }
 
+    $billItems = is_array($body['items'] ?? null) ? $body['items'] : [];
     db()->beginTransaction();
     try {
         pos_validate_shift_for_write($body, $user, $posStoreId);
+        if (array_filter($billItems, static fn($item) => isset($item['giftForMenuId']))) {
+            disco_gifts_validate_bill(db(), stores_find(db(), $posStoreId, true) ?? [], $billItems);
+        }
         $id = pos_next_bill_id($posStoreId);
         db()->prepare(
             'INSERT INTO bills (id,store_id,table_number,note,total,subtotal_before_surcharge,surcharge_total,discount_type,discount_value,discount_amount,status,payment_method,cash_received,change_amount,shift_id,cashier_id,cashier_name,order_source,checkout_request_id)
@@ -813,7 +817,7 @@ if ($method === 'POST' && $resource === 'bills') {
             'order_source' => ($user['role'] ?? '') === 'bartender' ? 'bar' : 'pos',
             'checkout_request_id' => $checkoutRequestId !== '' ? $checkoutRequestId : null,
         ]);
-        pos_replace_bill_children($id, $posStoreId, is_array($body['items'] ?? null) ? $body['items'] : [], is_array($body['appliedSurcharges'] ?? null) ? $body['appliedSurcharges'] : []);
+        pos_replace_bill_children($id, $posStoreId, $billItems, is_array($body['appliedSurcharges'] ?? null) ? $body['appliedSurcharges'] : []);
         ingredient_usage_capture_bill($posStoreId, $id, ingredient_usage_recipe_resolver());
         $printQueued=false;
         if($takeawayQueueStore && !empty($checkoutStore['takeawayPrintingEnabled'])) {
@@ -828,6 +832,9 @@ if ($method === 'POST' && $resource === 'bills') {
         $existingBillId = pos_find_bill_by_checkout_request($posStoreId, $checkoutRequestId);
         if ($existingBillId !== null) {
             respond_ok(['id' => $existingBillId, 'idempotent' => true, 'printQueued'=>$takeawayQueueStore && takeaway_print_has_receipt(db(),$posStoreId,$existingBillId)], 200);
+        }
+        if ($exception instanceof DomainException && in_array($exception->getCode(), [409, 422], true)) {
+            respond_error($exception->getMessage(), $exception->getCode());
         }
         throw $exception;
     }
@@ -1374,12 +1381,45 @@ if ($method === 'GET' && $resource === 'live-orders') {
     $statement=db()->prepare("SELECT * FROM live_orders WHERE store_id=:store_id AND status='open' ORDER BY updated_at DESC"); $statement->execute(['store_id'=>trim((string)($_GET['storeId']??''))]); $rows=$statement->fetchAll();
     $ids=array_map(static fn(array $row):string=>(string)$row['id'],$rows); $items=[];
     if($ids!==[]){$p=implode(',',array_fill(0,count($ids),'?'));$s=db()->prepare("SELECT * FROM live_order_items WHERE live_order_id IN ($p) ORDER BY id");$s->execute($ids);foreach($s->fetchAll() as $item)$items[(string)$item['live_order_id']][]=['menuId'=>(string)$item['menu_id'],'name'=>(string)$item['name'],'price'=>(float)$item['price'],'quantity'=>(float)$item['quantity'],'note'=>$item['note']?:'','category'=>$item['category']?:''];}
-    pos_polling_response(array_map(static fn(array $row):array=>['id'=>(string)$row['id'],'storeId'=>(string)$row['store_id'],'orderKey'=>(string)$row['order_key'],'tableNumber'=>(string)$row['order_key'],'status'=>(string)$row['status'],'items'=>$items[(string)$row['id']]??[],'createdAt'=>pos_timestamp($row['created_at']),'updatedAt'=>pos_timestamp($row['updated_at'])],$rows));
+    pos_polling_response(array_map(static function (array $row) use ($items): array {
+        $order = ['id'=>(string)$row['id'],'storeId'=>(string)$row['store_id'],'orderKey'=>(string)$row['order_key'],'tableNumber'=>(string)$row['order_key'],'status'=>(string)$row['status'],'items'=>$items[(string)$row['id']]??[],'createdAt'=>pos_timestamp($row['created_at']),'updatedAt'=>pos_timestamp($row['updated_at'])];
+        if (isset($row['disco_gifts'])) $order['discoGifts'] = json_decode($row['disco_gifts'], true) ?: [];
+        return $order;
+    }, $rows));
 }
 
 if ($method === 'PUT' && $resource === 'live-orders') {
     $storeId=trim((string)($body['storeId']??''));$orderKey=trim((string)($body['orderKey']??''));$id=$storeId.'__'.hash('sha256',strtolower($orderKey));$items=is_array($body['items']??null)?$body['items']:[];
-    db()->beginTransaction();try{db()->prepare("INSERT INTO live_orders (id,store_id,order_key,status) VALUES (:id,:store_id,:order_key,'open') ON DUPLICATE KEY UPDATE order_key=VALUES(order_key),status='open',updated_at=NOW()")->execute(['id'=>$id,'store_id'=>$storeId,'order_key'=>$orderKey]);db()->prepare('DELETE FROM live_order_items WHERE live_order_id=:id')->execute(['id'=>$id]);$s=db()->prepare('INSERT INTO live_order_items (live_order_id,menu_id,name,price,quantity,note,category) VALUES (:id,:menu_id,:name,:price,:quantity,:note,:category)');foreach($items as $item)$s->execute(['id'=>$id,'menu_id'=>trim((string)($item['menuId']??'')),'name'=>trim((string)($item['name']??'')),'price'=>(float)($item['price']??0),'quantity'=>(float)($item['quantity']??0),'note'=>(string)($item['note']??''),'category'=>trim((string)($item['category']??''))]);db()->commit();}catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}realtime_publish($storeId,'live-orders-updated',['id'=>$id,'orderKey'=>$orderKey,'action'=>'updated']);respond_ok(['id'=>$id]);
+    $gifts = null;
+    if (array_key_exists('discoGifts', $body)) {
+        try {
+            $gifts = disco_gifts_draft(stores_find(db(), $storeId) ?? [], $body['discoGifts']);
+        } catch (DomainException $error) {
+            respond_error($error->getMessage(), 422);
+        }
+        auth_ensure_column('live_orders', 'disco_gifts', 'TEXT NULL');
+    }
+
+    db()->beginTransaction();
+    try {
+        db()->prepare("INSERT INTO live_orders (id,store_id,order_key,status) VALUES (:id,:store_id,:order_key,'open') ON DUPLICATE KEY UPDATE order_key=VALUES(order_key),status='open',updated_at=NOW()")
+            ->execute(['id'=>$id,'store_id'=>$storeId,'order_key'=>$orderKey]);
+        if ($gifts !== null) {
+            db()->prepare('UPDATE live_orders SET disco_gifts=? WHERE id=?')
+                ->execute([$gifts ? json_encode($gifts, JSON_THROW_ON_ERROR) : null, $id]);
+        }
+        db()->prepare('DELETE FROM live_order_items WHERE live_order_id=:id')->execute(['id'=>$id]);
+        $insert = db()->prepare('INSERT INTO live_order_items (live_order_id,menu_id,name,price,quantity,note,category) VALUES (:id,:menu_id,:name,:price,:quantity,:note,:category)');
+        foreach ($items as $item) {
+            $insert->execute(['id'=>$id,'menu_id'=>trim((string)($item['menuId']??'')),'name'=>trim((string)($item['name']??'')),'price'=>(float)($item['price']??0),'quantity'=>(float)($item['quantity']??0),'note'=>(string)($item['note']??''),'category'=>trim((string)($item['category']??''))]);
+        }
+        db()->commit();
+    } catch (Throwable $error) {
+        if (db()->inTransaction()) db()->rollBack();
+        throw $error;
+    }
+    realtime_publish($storeId,'live-orders-updated',['id'=>$id,'orderKey'=>$orderKey,'action'=>'updated']);
+    respond_ok(['id'=>$id]);
 }
 
 if ($method === 'DELETE' && $resource === 'live-orders') {
