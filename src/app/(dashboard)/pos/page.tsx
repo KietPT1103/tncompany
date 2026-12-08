@@ -1,6 +1,6 @@
 import { printShiftSlip, usesShiftSlipPrinter } from "@/services/printShiftSlip";
 import { shiftHandoverReportHtml } from '@/features/stores/shiftHandoverReport';
-import { getFinalTillBalance, loadDailyReportData, showsStandardDailyHandover } from '@/services/dailyReportService';
+import { getStandardDailyHandoverBalance, loadDailyReportData, showsStandardDailyHandover } from '@/services/dailyReportService';
 import { closedShiftHandoverHtml } from '@/features/stores/closedShiftHandover';
 import { getDailyPosStock, type DailyPosStock } from "@/services/posDailyStock";
 import { apiRequest as linkedStockRequest } from "@/lib/api";
@@ -3241,7 +3241,9 @@ export default function CafePosPage() {
   );
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
   const showStandardDailyHandover = showsStandardDailyHandover(reportStoreName, dailyReportShift);
-  const finalTillBalance = showStandardDailyHandover ? getFinalTillBalance(storeId, dailyReportShifts) : null;
+  const standardDailyHandoverBalance = showStandardDailyHandover
+    ? getStandardDailyHandoverBalance(storeId, dailyReportShifts, dailyReportVouchers)
+    : null;
   const dailyTillRevenue = dailyReport
     ? dailyOpeningCash + dailyReport.cashSales + dailyReport.incomeVouchers - dailyReport.expenseVouchers
     : dailyOpeningCash;
@@ -5206,13 +5208,13 @@ export default function CafePosPage() {
                         {showStandardDailyHandover && (
                           <div className="flex justify-between gap-2">
                             <span>Tiền bàn giao chuẩn</span>
-                            {finalTillBalance === null ? (
-                              <span className="text-right text-slate-600">Chưa có tiền chốt ca cuối</span>
+                            {standardDailyHandoverBalance === null ? (
+                              <span className="text-right text-slate-600">Chưa đủ số tiền chốt ca</span>
                             ) : (
                               <strong className="text-right text-sky-700">
-                                {formatCurrency(Math.max(0, finalTillBalance))} đ
-                                {finalTillBalance < 0 && (
-                                  <span className="text-rose-700"> ({formatCurrency(finalTillBalance)} đ)</span>
+                                {formatCurrency(Math.max(0, standardDailyHandoverBalance))} đ
+                                {standardDailyHandoverBalance < 0 && (
+                                  <span className="text-rose-700"> ({formatCurrency(standardDailyHandoverBalance)} đ)</span>
                                 )}
                               </strong>
                             )}

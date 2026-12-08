@@ -1,30 +1,35 @@
 import { getAllBills } from './billService';
-import { getAllCashVouchers } from './cashVoucherService';
+import { getAllCashVouchers, transferOutForShifts, type CashVoucher } from './cashVoucherService';
 import { getShiftsForReport, type CashierShift, type ShiftType } from './shiftService';
 
 const STANDARD_TILL_RESERVE = 1_000_000;
-const STANDARD_HANDOVER_STORES = new Set(['bậu', 'disco 1', 'cà go']);
 
 export function showsStandardDailyHandover(storeName: string | undefined, shiftType: ShiftType | 'all'): boolean {
-  if (shiftType !== 'all' || !storeName) return false;
-  const name = storeName.trim().normalize().toLowerCase()
-    .replace(/^disco[ _-]*1$/, 'disco 1')
-    .replace(/\s+/g, ' ');
-  return STANDARD_HANDOVER_STORES.has(name);
+  return shiftType === 'all' && storeName?.trim().normalize().toLowerCase() === 'bậu';
 }
 
-export function getFinalTillBalance(storeId: string, shifts: CashierShift[]): number | null {
-  let finalShift: CashierShift | undefined;
-  for (const shift of shifts) {
-    if (shift.storeId !== storeId) continue;
-    const isFinal = shift.businessCycleId ? shift.isFinalShift : shift.shiftType === 'shift_3';
-    if (isFinal && (shift.openedAt?.seconds ?? 0) >= (finalShift?.openedAt?.seconds ?? 0)) {
-      finalShift = shift;
+export function getStandardDailyHandoverBalance(
+  storeId: string,
+  shifts: CashierShift[],
+  vouchers: CashVoucher[]
+): number | null {
+  const dayShifts = shifts.filter(shift => shift.storeId === storeId);
+  const hasFinalShift = dayShifts.some(shift => shift.businessCycleId ? shift.isFinalShift : shift.shiftType === 'shift_3');
+  if (!hasFinalShift) return null;
+
+  let firstShift = dayShifts[0];
+  let cashMovement = 0;
+  for (const shift of dayShifts) {
+    if (shift.status !== 'closed' || shift.closingCash == null) return null;
+    if ((shift.openedAt?.seconds ?? Infinity) < (firstShift.openedAt?.seconds ?? Infinity)) {
+      firstShift = shift;
     }
+    cashMovement += shift.closingCash - shift.openingCash;
   }
 
-  if (finalShift?.status !== 'closed' || finalShift.closingCash == null) return null;
-  return finalShift.closingCash - STANDARD_TILL_RESERVE;
+  // Carry the day's initial float once and remove transfers already counted in the receiving shift.
+  const transferOut = transferOutForShifts(vouchers, dayShifts.map(shift => shift.id));
+  return firstShift.openingCash + cashMovement - transferOut - STANDARD_TILL_RESERVE;
 }
 
 export async function loadDailyReportData(options: {
