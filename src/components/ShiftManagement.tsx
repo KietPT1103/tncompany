@@ -140,7 +140,6 @@ export default function ShiftManagement({ storeId, onChanged }: { storeId: strin
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-sm">Ngày cần kiểm tra<input type="date" className={fieldClass} value={date} disabled={saving} onChange={event => { if (!event.target.value) return; setDate(event.target.value); setSelectedId(""); setNotice(""); }} /></label>
           <Button variant="outline" size="sm" disabled={saving || loading || loadingReview} onClick={() => setRevision(value => value + 1)}>Tải lại ca</Button>
-          <span className="text-xs text-slate-500">Bao gồm ca kéo dài qua ngày và mọi ca chưa đóng.</span>
         </div>
         {error && <p role="alert" className="rounded-md bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
         {notice && <p role="status" className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}

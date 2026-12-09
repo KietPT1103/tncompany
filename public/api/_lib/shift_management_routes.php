@@ -16,9 +16,9 @@ try {
         $day = (string)($_GET['date'] ?? date('Y-m-d'));
         shift_management_datetime($day . ' 00:00:00');
         $next = (new DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d 00:00:00');
-        // Include shifts spanning the selected date, and every outstanding open shift.
+        // List shifts by their opening date in Vietnam time.
         $s = db()->prepare("SELECT * FROM cashier_shifts WHERE store_id=? AND
-            ((opened_at<? AND (closed_at IS NULL OR closed_at>=?)) OR status='open') ORDER BY opened_at DESC");
+            opened_at<? AND opened_at>=? ORDER BY opened_at DESC");
         $s->execute([$posStoreId,$next,$day . ' 00:00:00']);
         respond_ok(['items'=>array_map('pos_shift_payload',$s->fetchAll())]);
     }
