@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { MapPin, Pencil, Plus, RefreshCw, Search, Store, Trash2, X } from "lucide-react";
+import { MapPin, Pencil, Plus, Power, RefreshCw, Search, Store, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Toast } from "@/components/ui/Toast";
 import { useStore } from "@/context/StoreContext";
 import { deleteStore, getStores, saveStore, type StoreInput, type StoreRecord } from "@/services/stores.api";
 import { normalizeSearchText } from "@/lib/utils";
 import { getAllProducts, type Product } from "@/services/products";
+import { isDiscoOne } from "./discoGiftPromotion";
 
 const emptyForm: StoreInput = { showInRevenue: false, name: "", address: "", isTakeAway: false, isActive: true, takeawayPrintingEnabled: false, takeawayShiftEnabled: false, takeawayShiftCount: 1, takeawayFinalShift: 1 };
 const fieldClass = "mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100";
@@ -20,6 +22,7 @@ function StoreEditor({ item, onClose, onSaved }: { item: StoreRecord | null; onC
   const [productsLoading, setProductsLoading] = useState(!!item);
   const [productsError, setProductsError] = useState("");
   const selectedProducts = form.shiftReportProducts ?? item?.shiftReportProducts ?? [];
+  const canConfigureDiscoGifts = Boolean(item && isDiscoOne(item.id, form.name));
   useEffect(() => {
     if (!item) return;
     let cancelled = false;
@@ -38,7 +41,11 @@ function StoreEditor({ item, onClose, onSaved }: { item: StoreRecord | null; onC
     if (saving) return;
     setSaving(true); setError("");
     try {
-      await saveStore(item?.id || null, { ...form, shiftReportProducts: selectedProducts });
+      await saveStore(item?.id || null, {
+        ...form,
+        shiftReportProducts: selectedProducts,
+        discoGiftsEnabled: canConfigureDiscoGifts ? form.discoGiftsEnabled : undefined,
+      });
       await onSaved();
       onClose();
     } catch (err) {
@@ -58,6 +65,17 @@ function StoreEditor({ item, onClose, onSaved }: { item: StoreRecord | null; onC
         <label className="block text-sm font-semibold">Địa chỉ<textarea maxLength={500} rows={3} value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="Nhập địa chỉ quầy" className={fieldClass} /></label>
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4"><input type="checkbox" checked={form.isTakeAway} onChange={e => setForm({ ...form, isTakeAway: e.target.checked, takeawayShiftEnabled: e.target.checked && form.takeawayShiftEnabled })} className="mt-0.5 h-4 w-4 accent-emerald-700" /><span><span className="block text-sm font-semibold">Quầy take away</span><span className="mt-1 block text-xs text-slate-500">Đánh dấu để phân loại quầy bán mang đi.</span></span></label>
         <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={form.isActive} onChange={e => setForm({ ...form, isActive: e.target.checked })} className="h-4 w-4 accent-emerald-700" />Quầy đang hoạt động</label>
+        {canConfigureDiscoGifts && (
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-950">
+            <input
+              type="checkbox"
+              checked={form.discoGiftsEnabled ?? item?.discoGiftsEnabled ?? true}
+              onChange={event => setForm({ ...form, discoGiftsEnabled: event.target.checked })}
+              className="h-5 w-5 shrink-0 accent-emerald-700"
+            />
+            Chương trình khuyến mãi Mua 1 tặng 1
+          </label>
+        )}
         <section aria-labelledby="shift-products-title" className="space-y-3 rounded-xl border border-slate-200 p-4">
           <h3 id="shift-products-title" className="text-sm font-semibold">Món hiển thị trên phiếu kết ca</h3>
           <p className="text-xs text-slate-500">In số lượng từng món đã bán trong ngày tính đến lúc kết ca, chỉ gồm hóa đơn hoàn tất. Bỏ chọn tất cả để tắt.</p>
@@ -102,6 +120,7 @@ export default function StoresPage() {
   const [status, setStatus] = useState("all");
   const [editor, setEditor] = useState<{ item: StoreRecord | null } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StoreRecord | null>(null);
+  const [deactivationTarget, setDeactivationTarget] = useState<StoreRecord | null>(null);
   const [busy, setBusy] = useState("");
   const [deleteError, setDeleteError] = useState("");
   async function load() {
@@ -119,13 +138,14 @@ export default function StoresPage() {
     await Promise.all([load(), refreshStores()]);
     setMessage("Đã lưu thông tin quầy.");
   }
-  async function toggle(item: StoreRecord) {
+  async function setStoreActivity(item: StoreRecord, isActive: boolean) {
     if (busy) return;
     setBusy(item.id); setError(""); setMessage("");
     try {
-      const updated = await saveStore(item.id, { isActive: !item.isActive });
+      const updated = await saveStore(item.id, { isActive });
       setItems(current => current.map(row => row.id === item.id ? updated : row));
       await refreshStores();
+      setDeactivationTarget(null);
       setMessage(updated.isActive ? "Đã bật hoạt động quầy." : "Đã ngừng hoạt động quầy.");
     } catch (err) { setError(err instanceof Error ? err.message : "Không đổi được trạng thái quầy."); }
     finally { setBusy(""); }
@@ -167,8 +187,8 @@ export default function StoresPage() {
       <div><p className="mb-2 text-sm text-emerald-700">Quản trị / Quản lý quầy</p><h1 className="font-smooch text-4xl font-bold text-emerald-900 sm:text-6xl">Quản lý quầy</h1><p className="mt-2 text-sm text-slate-500">Quản lý thông tin, phân loại và trạng thái hoạt động của các quầy.</p></div>
       <Button onClick={() => { setMessage(""); setEditor({ item: null }); }}><Plus className="mr-2 h-4 w-4" />Thêm quầy</Button>
     </div>
-    {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
-    {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{message}</p>}
+    {error && !deactivationTarget && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
+    <Toast open={Boolean(message)} title={message} variant="success" className="items-center" onDismiss={() => setMessage("")} />
     <div className="rounded-2xl border border-slate-200 bg-white">
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
         <label className="relative min-w-48 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><span className="sr-only">Tìm quầy</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm tên quầy, địa chỉ..." className="w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-sm" /></label>
@@ -182,7 +202,14 @@ export default function StoresPage() {
             <td className="px-5 py-4 font-semibold text-emerald-950">{item.name}</td>
             <td className="max-w-xs px-5 py-4 text-slate-500"><span className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /><span className="break-words">{item.address || "Chưa có địa chỉ"}</span></span></td>
             <td className="px-5 py-4">{item.isTakeAway ? <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">Take away</span> : <span className="text-slate-400">—</span>}</td>
-            <td className="px-5 py-4"><button type="button" role="switch" aria-checked={item.isActive} aria-label={`Hoạt động: ${item.name}`} disabled={!!busy || !!item.deletedAt} onClick={() => void toggle(item)} className="inline-flex items-center gap-2 disabled:opacity-50"><span className={`flex h-6 w-10 items-center rounded-full p-0.5 transition-colors ${item.isActive ? "bg-emerald-600" : "bg-slate-300"}`}><span className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${item.isActive ? "translate-x-4" : "translate-x-0"}`} /></span><span className={`text-xs ${item.isActive ? "text-emerald-700" : "text-slate-500"}`}>{item.deletedAt ? "Đã xóa" : item.isActive ? "Đang hoạt động" : "Ngừng hoạt động"}</span></button></td>
+            <td className="px-5 py-4"><button type="button" role="switch" aria-checked={item.isActive} aria-label={`Hoạt động: ${item.name}`} disabled={!!busy || !!item.deletedAt} onClick={() => {
+              if (item.isActive) {
+                setError("");
+                setDeactivationTarget(item);
+              } else {
+                void setStoreActivity(item, true);
+              }
+            }} className="inline-flex items-center gap-2 disabled:opacity-50"><span className={`flex h-6 w-10 items-center rounded-full p-0.5 transition-colors ${item.isActive ? "bg-emerald-600" : "bg-slate-300"}`}><span className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${item.isActive ? "translate-x-4" : "translate-x-0"}`} /></span><span className={`text-xs ${item.isActive ? "text-emerald-700" : "text-slate-500"}`}>{item.deletedAt ? "Đã xóa" : item.isActive ? "Đang hoạt động" : "Ngừng hoạt động"}</span></button></td>
             <td className="px-5 py-4"><input type="checkbox" aria-label={`Hiển thị chuyển quầy: ${item.name}`} checked={item.showInSwitcher ?? true} disabled={!!busy} onChange={() => void toggleSwitcher(item)} className="h-5 w-5 accent-emerald-700" /></td>
             <td className="px-5 py-4"><input type="checkbox" aria-label={`Hiển thị doanh thu: ${item.name}`} checked={item.showInRevenue ?? false} disabled={!!busy || !!item.deletedAt} onChange={() => void toggleRevenue(item)} className="h-5 w-5 accent-emerald-700" /></td>
             <td className="px-5 py-4"><div className="flex justify-end gap-1"><button type="button" aria-label={`Sửa ${item.name}`} title="Sửa thông tin" disabled={!!busy || !!item.deletedAt} onClick={() => setEditor({ item })} className="rounded-lg p-2 text-emerald-700 hover:bg-emerald-50"><Pencil className="h-4 w-4" /></button><button type="button" aria-label={`Xoá ${item.name}`} title="Xoá quầy" disabled={!!busy || !!item.deletedAt} onClick={() => { setDeleteError(""); setDeleteTarget(item); }} className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"><Trash2 className="h-4 w-4" /></button></div></td>
@@ -192,6 +219,26 @@ export default function StoresPage() {
       <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">{visible.length} / {items.length} quầy · {items.filter(item => item.isActive).length} đang hoạt động</p>
     </div>
     {editor && <StoreEditor item={editor.item} onClose={() => setEditor(null)} onSaved={afterSave} />}
+    {deactivationTarget && (
+      <ConfirmDialog
+        open
+        title="Tắt hoạt động quầy?"
+        confirmLabel="Tắt quầy"
+        icon={Power}
+        variant="destructive"
+        isLoading={!!busy}
+        onCancel={() => {
+          if (busy) return;
+          setError("");
+          setDeactivationTarget(null);
+        }}
+        onConfirm={() => void setStoreActivity(deactivationTarget, false)}
+        description={<>
+          POS sẽ ngừng nhận giao dịch mới tại quầy <strong>{deactivationTarget.name}</strong>.
+          {error && <span role="alert" className="mt-3 block text-rose-600">{error}</span>}
+        </>}
+      />
+    )}
     <ConfirmDialog open={!!deleteTarget} title="Xoá quầy?" confirmLabel="Xoá quầy" variant="destructive" isLoading={!!busy} onCancel={() => { if (!busy) setDeleteTarget(null); }} onConfirm={() => void remove()} description={<><span>Quầy <strong>{deleteTarget?.name}</strong> sẽ được xoá khỏi danh sách và ngừng hoạt động. Hoá đơn và dữ liệu lịch sử vẫn được giữ lại.</span>{deleteError && <span role="alert" className="mt-3 block text-rose-600">{deleteError}</span>}</>} />
   </div>;
 }

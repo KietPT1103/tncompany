@@ -10,12 +10,13 @@ export type StoreRecord = {
   shiftReportProducts?: Array<{ code: string; name: string }>;
   takeawayPrintingEnabled: boolean;
   takeawayShiftEnabled: boolean;
+  discoGiftsEnabled?: boolean;
   takeawayShiftCount: number;
   takeawayFinalShift: number;
   isActive: boolean;
   deletedAt: string | null;
 };
-export type StoreInput = Pick<StoreRecord, "shiftReportProducts" | "showInRevenue" | "showInSwitcher" | "name" | "address" | "isTakeAway" | "isActive" | "takeawayPrintingEnabled" | "takeawayShiftEnabled" | "takeawayShiftCount" | "takeawayFinalShift">;
+export type StoreInput = Pick<StoreRecord, "shiftReportProducts" | "showInRevenue" | "showInSwitcher" | "name" | "address" | "isTakeAway" | "isActive" | "takeawayPrintingEnabled" | "takeawayShiftEnabled" | "takeawayShiftCount" | "takeawayFinalShift" | "discoGiftsEnabled">;
 
 export async function getStores(management = false, history = false) {
   const data = await apiRequest<{ items: StoreRecord[] }>(`/stores.php${management ? `?management=1${history ? '&history=1' : ''}` : history ? "?history=1" : ""}`);

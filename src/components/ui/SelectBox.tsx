@@ -35,6 +35,7 @@ type SelectBoxProps<T extends string> = {
   className?: string;
   triggerClassName?: string;
   openTriggerClassName?: string;
+  menuClassName?: string;
   searchable?: boolean;
   searchThreshold?: number;
   searchPlaceholder?: string;
@@ -59,6 +60,7 @@ export function SelectBox<T extends string>({
   className,
   triggerClassName,
   openTriggerClassName,
+  menuClassName,
   searchable = false,
   searchThreshold = 7,
   searchPlaceholder = "Tìm kiếm...",
@@ -343,7 +345,7 @@ export function SelectBox<T extends string>({
       id={listboxId}
       role="listbox"
       aria-label={ariaLabel}
-      className="fixed z-[70] overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-[0_8px_24px_rgba(15,23,42,0.16)] ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95 duration-150 ease-out motion-reduce:animate-none"
+      className={cn("fixed z-[70] overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-[0_8px_24px_rgba(15,23,42,0.16)] ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95 duration-150 ease-out motion-reduce:animate-none", menuClassName)}
       style={{
         top: menuPosition.top,
         left: menuPosition.left,
@@ -395,6 +397,7 @@ export function SelectBox<T extends string>({
               disabled={option.disabled}
               tabIndex={-1}
               data-option-index={index}
+              data-active={active || undefined}
               onPointerMove={() => !option.disabled && setActiveIndex(index)}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => selectIndex(index)}

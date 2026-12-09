@@ -59,3 +59,37 @@ for (const shiftType of ['all', 'shift_1']) {
   assert.deepEqual(result.vouchers.map(voucher => voucher.id), ['vouchers-after-midnight']);
 }
 console.log('PASS daily report excludes previous-day shifts and includes selected shifts beyond midnight');
+
+for (const name of ['Bậu', ' BẬU ', 'Ba\u0323\u0302u']) {
+  assert.equal(daily.showsStandardDailyHandover(name, 'all'), true, name);
+  assert.equal(daily.showsStandardDailyHandover(name, 'shift_3'), false, name);
+}
+for (const name of ['Bậu 2', 'Disco 1', 'Disco1', 'Cà Go', 'Cà phê', 'Tiệm Lẩu', 'Farm', 'Tiệm bánh', undefined]) {
+  assert.equal(daily.showsStandardDailyHandover(name, 'all'), false, name);
+}
+
+const storeId = 'store-bau';
+const shift = (number, openingCash, closingCash) => ({
+  id: `s${number}`, storeId, shiftType: `shift_${number}`, status: 'closed',
+  openedAt: { seconds: number * 10 }, openingCash, closingCash,
+});
+const firstShift = shift(1, 1_000_000, 1_400_000);
+const secondShift = shift(2, 1_000_000, 1_409_000);
+const finalShift = shift(3, 1_000_000, 1_750_000);
+const otherStoreShift = { ...finalShift, id: 'other', storeId: 'store-other' };
+const calculate = (shifts, vouchers = []) => daily.getStandardDailyHandoverBalance(storeId, shifts, vouchers);
+assert.equal(calculate([finalShift, secondShift, otherStoreShift, firstShift]), 1_559_000);
+assert.equal(calculate([shift(1, 1_000_000, 1_279_000), shift(2, 1_518_000, 1_239_000), shift(3, 1_000_000, 888_000)]), -112_000);
+assert.equal(calculate([shift(1, 888_000, 900_000), shift(3, 1_000_000, 1_100_000)]), 0);
+assert.equal(calculate([otherStoreShift]), null);
+assert.equal(calculate([firstShift, secondShift]), null);
+assert.equal(calculate([firstShift, finalShift, { ...secondShift, status: 'open' }]), null);
+assert.equal(calculate([firstShift, { ...finalShift, closingCash: null }]), null);
+assert.equal(calculate([
+  { ...firstShift, businessCycleId: 'cycle', isFinalShift: false },
+  { ...secondShift, businessCycleId: 'cycle', isFinalShift: true },
+]), 809_000);
+const transfer = { type: 'income', sourceShiftId: firstShift.id, shiftId: finalShift.id, amount: 200_000 };
+assert.equal(calculate([firstShift, secondShift, finalShift], [transfer]), 1_359_000);
+assert.equal(calculate([firstShift, secondShift, finalShift], [{ ...transfer, isCancelled: true }]), 1_559_000);
+console.log('PASS standard daily handover counts every closed shift and keeps one till reserve');

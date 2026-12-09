@@ -1,6 +1,9 @@
 import { printShiftSlip, usesShiftSlipPrinter } from "@/services/printShiftSlip";
+import { DiscoGiftPicker } from "@/features/stores/DiscoGiftPicker";
+import { SelectBox } from "@/components/ui/SelectBox";
+import { discoGiftReceiptItems, getDiscoGiftLines, isDiscoOne, type DiscoGiftChoice } from "@/features/stores/discoGiftPromotion";
 import { shiftHandoverReportHtml } from '@/features/stores/shiftHandoverReport';
-import { loadDailyReportData } from '@/services/dailyReportService';
+import { getStandardDailyHandoverBalance, loadDailyReportData, showsStandardDailyHandover } from '@/services/dailyReportService';
 import { closedShiftHandoverHtml } from '@/features/stores/closedShiftHandover';
 import { getDailyPosStock, type DailyPosStock } from "@/services/posDailyStock";
 import { apiRequest as linkedStockRequest } from "@/lib/api";
@@ -127,6 +130,7 @@ const CAFE_STORE_ID = "cafe";
 const TAKEAWAY_ID = "__takeaway";
 const TAKEAWAY_NAME = "Mang về";
 const TABLES_PER_PAGE = 20;
+const MOBILE_TABLES_PER_PAGE = 9;
 const MENU_ITEMS_PER_PAGE = 15;
 const HOTPOT_STORE_ID = "restaurant";
 const BAKERY_STORE_ID = "bakery";
@@ -191,7 +195,7 @@ type MenuItem = {
 
 type CartItem = MenuItem & { quantity: number; note?: string };
 
-function CartItemNoteInput({ value, onCommit }: { value: string; onCommit: (value: string) => void }) {
+function CartItemNoteInput({ itemName, value, onCommit }: { itemName: string; value: string; onCommit: (value: string) => void }) {
   const [draft, setDraft] = useState(value);
   const composing = useRef(false);
   useEffect(() => { if (!composing.current) setDraft(value); }, [value]);
@@ -202,13 +206,15 @@ function CartItemNoteInput({ value, onCommit }: { value: string; onCommit: (valu
       onCompositionEnd={(event) => { composing.current = false; const next = event.currentTarget.value; setDraft(next); onCommit(next); }}
       onChange={(event) => { const next = event.target.value; setDraft(next); if (!composing.current) onCommit(next); }}
       onBlur={() => onCommit(draft)}
+      aria-label={`Ghi chú cho ${itemName}`}
       placeholder="Ghi chú..."
-      className="block h-8 w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs leading-5 text-slate-700 focus:border-sky-400 focus:outline-none"
+      className="block h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-2 text-base leading-5 text-slate-700 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-100 sm:text-sm"
     />
   );
 }
 type OrderDraft = {
   items: Record<string, CartItem>;
+  discoGifts?: DiscoGiftChoice[];
 };
 type PendingAddedItems = Record<string, Record<string, number>>;
 type ReceiptItem = Omit<CartItem, "price"> & {
@@ -217,9 +223,11 @@ type ReceiptItem = Omit<CartItem, "price"> & {
   surchargePerUnit: number;
   surchargeTotal: number;
   lineTotal: number;
+  giftForMenuId?: string;
 };
 type ReceiptData = {
   table: string;
+  storeId: string;
   items: ReceiptItem[];
   subtotal: number;
   surchargeTotal: number;
@@ -278,12 +286,16 @@ const getLocalDayRange = (dateValue: string) => {
 
 export default function CafePosPage() {
   const { role, user, logout } = useAuth();
-  const { storeId: selectedStoreId, setStoreId, stores } = useStore();
+  const { storeId: selectedStoreId, setStoreId, stores, refreshStores } = useStore();
   const assignedStoreId = user?.storeId || null;
   const storeId =
     (role === "user" || role === "server" || role === "bartender") && assignedStoreId
       ? assignedStoreId
       : selectedStoreId;
+  const currentStore = stores.find(store => store.id === storeId);
+  const reportStoreName = currentStore?.name;
+  const isDiscoStore = isDiscoOne(storeId, reportStoreName);
+  const hasDiscoGiftPromotion = isDiscoStore && currentStore?.discoGiftsEnabled !== false;
   const [linkedStock,setLinkedStock]=useState<Record<string,{received:number;quantity:number}>>({});
   useEffect(()=>{let active=true;const load=()=>linkedStockRequest<{items:Array<{posCode:string;received:number;quantity:number}>}>(`/inventory-pos-stock.php?storeId=${encodeURIComponent(storeId)}`).then(data=>{if(active)setLinkedStock(Object.fromEntries(data.items.map(item=>[item.posCode,item])))}).catch(()=>{if(active)setLinkedStock({})});void load();const timer=window.setInterval(load,15000);window.addEventListener('focus',load);window.addEventListener('pos-stock-changed',load);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',load);window.removeEventListener('pos-stock-changed',load)}},[storeId]);
   const isHotpotStore = storeId === HOTPOT_STORE_ID;
@@ -344,7 +356,10 @@ export default function CafePosPage() {
   const [newTableName, setNewTableName] = useState("");
   const [newTableArea, setNewTableArea] = useState("");
   const [tablePage, setTablePage] = useState(1);
+  const [tablesPerPage, setTablesPerPage] = useState(TABLES_PER_PAGE);
   const [menuPage, setMenuPage] = useState(1);
+  const menuGridRef = useRef<HTMLDivElement>(null);
+  const scrollToMenuOnPageChange = useRef(false);
   const [isSeedingTables, setIsSeedingTables] = useState(false);
   const [showReceipt, setShowReceipt] = useState(false);
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
@@ -629,6 +644,7 @@ export default function CafePosPage() {
           setTableNumber("");
         } else if (
           tableNumber &&
+          (isHotpotStore || tableNumber !== TAKEAWAY_NAME) &&
           !tableList.some((t) => t.name === tableNumber)
         ) {
           setTableNumber("");
@@ -638,7 +654,7 @@ export default function CafePosPage() {
       }
     }
     loadData();
-  }, [storeId, isFarmStore, tableNumber]);
+  }, [storeId, isFarmStore, isHotpotStore, tableNumber]);
 
   const refreshSurcharges = useCallback(async () => {
     if (!storeId) {
@@ -775,7 +791,7 @@ export default function CafePosPage() {
             {}
           );
           if (Object.keys(mappedItems).length === 0) return;
-          next[orderKey] = { items: mappedItems };
+          next[orderKey] = { items: mappedItems, discoGifts: order.discoGifts };
         });
         setOrderDrafts(previous => {
           // Preserve local edits, including local deletions, against old reads.
@@ -951,6 +967,13 @@ export default function CafePosPage() {
     if (isHotpotStore) return tables;
     return [{ id: TAKEAWAY_ID, name: TAKEAWAY_NAME }, ...tables];
   }, [tables, isFarmStore, isHotpotStore]);
+  const tablePickerOptions = useMemo(() => [...tableOptions]
+    .sort((a, b) => {
+      if (a.id === TAKEAWAY_ID) return -1;
+      if (b.id === TAKEAWAY_ID) return 1;
+      return a.name.localeCompare(b.name, "vi", { numeric: true, sensitivity: "base" });
+    })
+    .map(table => ({ value: table.name, label: table.name })), [tableOptions]);
 
   useEffect(() => {
     if (isFarmStore) {
@@ -996,21 +1019,29 @@ export default function CafePosPage() {
 
   const totalTablePages = Math.max(
     1,
-    Math.ceil(sortedTables.length / TABLES_PER_PAGE)
+    Math.ceil(sortedTables.length / tablesPerPage)
   );
 
   useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 639px)");
+    const updatePageSize = () => setTablesPerPage(mobile.matches ? MOBILE_TABLES_PER_PAGE : TABLES_PER_PAGE);
+    updatePageSize();
+    mobile.addEventListener("change", updatePageSize);
+    return () => mobile.removeEventListener("change", updatePageSize);
+  }, []);
+
+  useEffect(() => {
     setTablePage(1);
-  }, [tableSearch, tableOptions.length]);
+  }, [tableSearch, tableOptions.length, tablesPerPage]);
 
   useEffect(() => {
     setTablePage((prev) => Math.min(prev, totalTablePages));
   }, [totalTablePages]);
 
   const paginatedTables = useMemo(() => {
-    const start = (tablePage - 1) * TABLES_PER_PAGE;
-    return sortedTables.slice(start, start + TABLES_PER_PAGE);
-  }, [sortedTables, tablePage]);
+    const start = (tablePage - 1) * tablesPerPage;
+    return sortedTables.slice(start, start + tablesPerPage);
+  }, [sortedTables, tablePage, tablesPerPage]);
 
   const getCategoryLabel = (cat?: string) => {
     if (!cat) return "Khác";
@@ -1118,6 +1149,21 @@ export default function CafePosPage() {
     return filteredMenu.slice(start, start + MENU_ITEMS_PER_PAGE);
   }, [filteredMenu, menuPage]);
 
+  useEffect(() => {
+    if (!scrollToMenuOnPageChange.current) return;
+    scrollToMenuOnPageChange.current = false;
+    const grid = menuGridRef.current;
+    if (grid && grid.getBoundingClientRect().top < 12) {
+      grid.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }, [menuPage]);
+
+  const changeMenuPage = (page: number) => {
+    if (page < 1 || page > totalMenuPages || page === menuPage) return;
+    scrollToMenuOnPageChange.current = true;
+    setMenuPage(page);
+  };
+
   const formatSurchargeValue = useCallback(
     (surcharge: { type: SurchargeType; value: number }) => {
       if (surcharge.type === "percent") {
@@ -1209,6 +1255,24 @@ export default function CafePosPage() {
   );
 
   const cartItems = useMemo(() => Object.values(cart), [cart]);
+  const discoGiftCatalog = useMemo(() => {
+    if (!hasDiscoGiftPromotion) return [];
+    return products.flatMap(product => {
+      const category = categories.find(item => item.id === product.category || item.name === product.category);
+      const categoryName = normalizeSearchText(category?.name || product.categoryName || product.category);
+      const isExcluded = /^(topping|banh|do an|mon an|thuc an)(\s|$)/.test(categoryName);
+      if (product.isSelling === false || product.itemType === "ingredient" || !(Number(product.price) > 0)
+        || category?.isHidden || (category?.isCupCountConfigured && !category.countsAsCup) || isExcluded) return [];
+      return [{ id: product.product_code, name: product.product_name, price: Number(product.price), category: product.category || "Khác" }];
+    });
+  }, [categories, hasDiscoGiftPromotion, products]);
+  const discoPurchases = cartItems.flatMap(item => {
+    const listedItem = discoGiftCatalog.find(drink => drink.id === item.id);
+    return listedItem && item.price > 0 && Number.isSafeInteger(item.quantity)
+      ? [{ ...item, price: Math.min(item.price, listedItem.price) }]
+      : [];
+  });
+  const discoGiftLines = getDiscoGiftLines(discoPurchases, discoGiftCatalog, activeOrder?.discoGifts ?? []);
   const cartPricing = useMemo(
     () => calculateOrderPricing(cartItems, enabledSurcharges),
     [calculateOrderPricing, cartItems, enabledSurcharges]
@@ -1220,7 +1284,7 @@ export default function CafePosPage() {
     });
     return mapped;
   }, [cartPricing.items]);
-  const totalItems = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const totalItems = [...cartItems, ...discoGiftLines].reduce((sum, item) => sum + item.quantity, 0);
   const subtotalPrice = cartPricing.subtotal;
   const totalSurchargeAmount = cartPricing.surchargeTotal;
   const totalPrice = cartPricing.total;
@@ -1353,6 +1417,7 @@ export default function CafePosPage() {
       orderKey,
       tableNumber: tableLabel,
       items,
+      discoGifts: isDiscoStore ? draft.discoGifts ?? [] : undefined,
       updatedById: user?.uid,
       updatedByName: cashierName,
       updatedByRole: role || "user",
@@ -1396,7 +1461,11 @@ export default function CafePosPage() {
         };
         return acc;
       }, {});
-      const normalizedDraft: OrderDraft = { items: normalizedItems };
+      const discoGifts = hasDiscoGiftPromotion && updated.discoGifts?.length
+        ? getDiscoGiftLines(Object.values(normalizedItems), discoGiftCatalog, updated.discoGifts)
+          .map(({ purchaseId, giftId, quantity }) => ({ purchaseId, giftId, quantity }))
+        : undefined;
+      const normalizedDraft: OrderDraft = { items: normalizedItems, discoGifts };
 
       const next = { ...prev };
       if (Object.keys(normalizedItems).length === 0) {
@@ -2024,6 +2093,15 @@ export default function CafePosPage() {
       alert("Chưa có món nào để in.");
       return;
     }
+    if (hasDiscoGiftPromotion && (activeOrder?.discoGifts ?? []).reduce((sum, gift) => sum + gift.quantity, 0)
+      !== discoGiftLines.reduce((sum, gift) => sum + gift.quantity, 0)) {
+      updateActiveOrder(draft => ({
+        ...draft,
+        discoGifts: discoGiftLines.map(({ purchaseId, giftId, quantity }) => ({ purchaseId, giftId, quantity })),
+      }));
+      alert("Một số ly tặng không còn hợp lệ. Kiểm tra lại giỏ hàng trước khi thanh toán.");
+      return;
+    }
 
     const pricing = calculateOrderPricing(cartItems, enabledSurcharges);
     checkoutRequestIdRef.current =
@@ -2042,7 +2120,8 @@ export default function CafePosPage() {
     setDiscountInput("");
     setReceiptData({
       table: isFarmStore ? FARM_ORDER_LABEL : tableNumber,
-      items: pricing.items,
+      storeId,
+      items: [...pricing.items, ...discoGiftReceiptItems(discoGiftLines)],
       subtotal: pricing.subtotal,
       surchargeTotal: pricing.surchargeTotal,
       appliedSurcharges: pricing.surchargeSummaries,
@@ -2079,6 +2158,16 @@ export default function CafePosPage() {
 
   const handleConfirmPrint = async () => {
     if (!receiptData || paymentInFlightRef.current) return;
+    if (receiptData.storeId !== storeId) {
+      setShowReceipt(false);
+      return;
+    }
+    const hasGiftItems = receiptData.items.some(item => item.giftForMenuId);
+    if (hasGiftItems && !hasDiscoGiftPromotion) {
+      setShowReceipt(false);
+      alert("Quầy Disco 1 đã tắt Mua 1 tặng 1. Vui lòng kiểm tra lại giỏ hàng.");
+      return;
+    }
     let paymentCompleted = false;
     const currentCashReceived = parseMoney(cashReceivedInput);
     const currentChangeAmount =
@@ -2127,6 +2216,7 @@ export default function CafePosPage() {
           surchargePerUnit: item.surchargePerUnit,
           surchargeTotal: item.surchargeTotal,
           note: item.note?.trim() || "",
+          giftForMenuId: item.giftForMenuId,
         })),
       });
 
@@ -2217,7 +2307,12 @@ export default function CafePosPage() {
       paymentCompleted = true;
     } catch (error) {
       console.error(error);
-      alert("Lỗi khi lưu hoặc in bill. Vui lòng thử lại.");
+      if (hasGiftItems) {
+        void refreshStores();
+        alert(error instanceof Error ? error.message : "Lỗi khi lưu hoặc in bill. Vui lòng thử lại.");
+      } else {
+        alert("Lỗi khi lưu hoặc in bill. Vui lòng thử lại.");
+      }
     } finally {
       setIsPaying(false);
       if (paymentCompleted) {
@@ -3239,6 +3334,10 @@ export default function CafePosPage() {
     [dailyReportBills, dailyReportShifts, dailyReportVouchers]
   );
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
+  const showStandardDailyHandover = showsStandardDailyHandover(reportStoreName, dailyReportShift);
+  const standardDailyHandoverBalance = showStandardDailyHandover
+    ? getStandardDailyHandoverBalance(storeId, dailyReportShifts, dailyReportVouchers)
+    : null;
   const dailyTillRevenue = dailyReport
     ? dailyOpeningCash + dailyReport.cashSales + dailyReport.incomeVouchers - dailyReport.expenseVouchers
     : dailyOpeningCash;
@@ -3665,21 +3764,19 @@ export default function CafePosPage() {
 
               {!isFarmStore && activeTab === "tables" && (
                 <div className="space-y-4 px-4 py-4">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <div className="flex items-center gap-2 rounded-full bg-sky-50 px-3 py-1.5 text-sky-700">
-                        <LayoutGrid className="h-4 w-4" />
-                        <span className="text-sm font-semibold">
-                          {tableOptions.length} bàn
-                        </span>
-                      </div>
+                  <div className="flex items-center justify-between gap-2 sm:gap-3">
+                    <div className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-sky-50 px-3 text-sm font-semibold tabular-nums text-sky-700">
+                      <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{tableOptions.length} bàn</span>
                     </div>
-                    <Input
-                      value={tableSearch}
-                      onChange={(e) => setTableSearch(e.target.value)}
-                      placeholder="Tìm bàn..."
-                      className="w-full max-w-xs"
-                    />
+                    <div className="min-w-0 max-w-xs flex-1">
+                      <Input
+                        value={tableSearch}
+                        onChange={(e) => setTableSearch(e.target.value)}
+                        aria-label="Tìm bàn"
+                        placeholder="Tìm bàn..."
+                      />
+                    </div>
                   </div>
                   {/* 
                 <div className="flex flex-wrap items-center gap-4 text-sm text-slate-600">
@@ -3693,7 +3790,7 @@ export default function CafePosPage() {
                   </span>
                 </div> */}
 
-                  <div className="grid max-h-[70vh] grid-cols-2 gap-3 overflow-y-auto pb-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+                  <div className="grid grid-cols-3 gap-2 pb-1 sm:gap-3 sm:pb-2 md:grid-cols-4 xl:grid-cols-5">
                     {paginatedTables.map((table) => {
                       const active = table.name === tableNumber;
                       const pendingItems = tableDraftCounts[table.name] || 0;
@@ -3701,27 +3798,28 @@ export default function CafePosPage() {
                         <button
                           key={table.id}
                           onClick={() => handleSelectTable(table.name)}
-                          className={`flex h-28 flex-col items-center justify-center rounded-2xl border text-sm font-semibold shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+                          aria-pressed={active}
+                          className={`flex min-h-16 min-w-0 flex-col items-center justify-center rounded-xl border px-1.5 py-2 text-sm font-semibold shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:h-28 sm:rounded-2xl ${
                             active
                               ? "border-sky-600 bg-sky-600 text-white"
                               : "border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-200"
                           }`}
                         >
-                          <div className="flex h-10 w-14 items-center justify-center rounded-xl border-2 border-dashed border-white/70 opacity-80" />
-                          <span className="mt-2 text-base">{table.name}</span>
+                          <div aria-hidden="true" className="hidden h-10 w-14 rounded-xl border-2 border-dashed border-white/70 opacity-80 sm:block" />
+                          <span className="max-w-full break-words text-sm leading-tight sm:mt-2 sm:text-base">{table.name}</span>
                           {active && (
-                            <span className="mt-1 rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">
-                              Đang chọn (máy này)
+                            <span className="mt-1 rounded-full bg-white/20 px-1.5 py-0.5 text-[11px] font-medium leading-tight sm:px-2">
+                              Đang chọn<span className="hidden sm:inline"> (máy này)</span>
                             </span>
                           )}
                           {!active && (
-                            <span className="mt-1 text-[11px] font-medium text-slate-500">
+                            <span className="mt-1 hidden text-[11px] font-medium text-slate-500 sm:inline">
                               Chạm để chọn
                             </span>
                           )}
                           {pendingItems > 0 && (
                             <span className="mt-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                              {pendingItems} mon tam
+                              {pendingItems} món tạm
                             </span>
                           )}
                         </button>
@@ -3903,7 +4001,7 @@ export default function CafePosPage() {
                     })}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+                  <div ref={menuGridRef} className="grid scroll-mt-3 grid-cols-3 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
                     {paginatedMenu.map((item) => {
                       const inCart = cart[item.id]?.quantity ?? 0;
                       const isDraggingThisItem = draggingMenuItemId === item.id;
@@ -3963,35 +4061,39 @@ export default function CafePosPage() {
                   </div>
 
                   {filteredMenu.length > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 text-sm text-slate-600">
-                      <span>
-                        Trang {menuPage}/{totalMenuPages} · Hiển thị{" "}
-                        {(menuPage - 1) * MENU_ITEMS_PER_PAGE + 1}–
-                        {Math.min(menuPage * MENU_ITEMS_PER_PAGE, filteredMenu.length)} trong{" "}
-                        {filteredMenu.length} món
-                      </span>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setMenuPage((page) => Math.max(1, page - 1))}
-                          disabled={menuPage === 1}
-                          className="flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 font-medium transition hover:border-sky-300 hover:text-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <ArrowLeft className="h-4 w-4" />
-                          Trước
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMenuPage((page) => Math.min(totalMenuPages, page + 1))
-                          }
-                          disabled={menuPage === totalMenuPages}
-                          className="flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 font-medium transition hover:border-sky-300 hover:text-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          Sau
-                          <ArrowRight className="h-4 w-4" />
-                        </button>
-                      </div>
+                    <div className="space-y-2 border-t border-slate-200 pt-3 text-center">
+                      {totalMenuPages > 1 && (
+                        <nav aria-label="Phân trang thực đơn" className="mx-auto grid w-full max-w-sm grid-cols-[1fr_auto_1fr] items-center gap-2">
+                          <Button
+                            type="button" variant="outline"
+                            aria-label="Trang trước"
+                            onClick={() => changeMenuPage(menuPage - 1)}
+                            disabled={menuPage === 1}
+                            className="h-11 gap-1.5 border-sky-200 px-2 text-sm font-semibold text-sky-800 shadow-none hover:bg-sky-50 sm:h-10"
+                          >
+                            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            Trước
+                          </Button>
+                          <span className="whitespace-nowrap px-1 text-sm font-semibold tabular-nums text-slate-800">
+                            Trang {menuPage} / {totalMenuPages}
+                          </span>
+                          <Button
+                            type="button" variant="outline"
+                            aria-label="Trang sau"
+                            onClick={() => changeMenuPage(menuPage + 1)}
+                            disabled={menuPage === totalMenuPages}
+                            className="h-11 gap-1.5 border-sky-200 px-2 text-sm font-semibold text-sky-800 shadow-none hover:bg-sky-50 sm:h-10"
+                          >
+                            Sau
+                            <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          </Button>
+                        </nav>
+                      )}
+                      <p role="status" className="text-xs tabular-nums text-slate-600 sm:text-sm">
+                        {totalMenuPages > 1
+                          ? `Món ${(menuPage - 1) * MENU_ITEMS_PER_PAGE + 1}–${Math.min(menuPage * MENU_ITEMS_PER_PAGE, filteredMenu.length)} trên ${filteredMenu.length} món`
+                          : `${filteredMenu.length} món`}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -3999,33 +4101,34 @@ export default function CafePosPage() {
             </section>
 
             <section className="flex h-full flex-col bg-slate-50">
-              <div className="border-b bg-white px-4 py-3 space-y-2">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="border-b border-slate-200 bg-white px-3 py-2 sm:px-4">
+                <div className="flex items-end justify-between gap-2">
                   {!isFarmStore ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-700">
-                      Bàn
-                    </span>
-                    <Input
-                      list="table-options"
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-sm font-medium text-slate-700">Bàn</p>
+                    <SelectBox
+                      ariaLabel="Bàn"
                       value={tableNumber}
-                      onChange={(e) => setTableNumber(e.target.value)}
-                      placeholder="Chọn hoặc nhập bàn"
-                      className="w-full sm:w-[200px]"
+                      options={tablePickerOptions}
+                      onValueChange={setTableNumber}
+                      placeholder="Chọn bàn..."
+                      searchable
+                      searchThreshold={1}
+                      searchPlaceholder="Tìm bàn..."
+                      className="w-full"
+                      triggerClassName="pos-table-picker-trigger h-10 rounded-lg border-slate-200 bg-slate-50 pl-2.5 text-sm shadow-none focus-visible:ring-sky-700 sm:h-9"
+                      openTriggerClassName="ring-sky-700/20"
+                      menuClassName="pos-table-picker ring-sky-700/25"
+                      searchInputClassName="text-base focus:border-sky-700 focus:ring-sky-700/15 sm:text-sm"
                     />
-                    <datalist id="table-options">
-                      {tables.map((table) => (
-                        <option key={table.id} value={table.name} />
-                      ))}
-                    </datalist>
                   </div>
                   ) : (
                     <div className="text-sm font-semibold text-slate-700">
                       Farm mode: khong can chon ban
                     </div>
                   )}
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
-                    <ShoppingCart className="h-4 w-4" />
+                  <div className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-sky-50 px-2 text-xs font-semibold tabular-nums text-sky-800 sm:h-9">
+                    <ShoppingCart className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{totalItems} món trong giỏ</span>
                   </div>
                 </div>
@@ -4045,7 +4148,7 @@ export default function CafePosPage() {
                   )}
                 </div>
 
-                <div className="flex-1 max-h-[50vh] space-y-3 overflow-y-auto px-4 pb-4">
+                <div className="admin-list-scrollbar pos-cart-scrollbar flex-1 max-h-[50vh] space-y-3 overflow-y-auto px-4 pb-4">
                   {cartItems.length === 0 && (
                     <div className="rounded-xl border border-dashed border-slate-200 bg-white/80 p-4 text-sm text-slate-500">
                       Chưa có món nào. Chọn món từ danh sách bên trái.
@@ -4061,19 +4164,15 @@ export default function CafePosPage() {
                     return (
                     <div
                       key={item.id}
-                      className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-start sm:justify-between"
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
                     >
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <p className="font-semibold text-slate-900">
+                      <div className="min-w-0 space-y-1">
+                        <p className="break-words text-sm font-semibold leading-snug text-slate-900 sm:text-base">
                           {item.name}
                         </p>
-                        <CartItemNoteInput
-                          value={item.note || ""}
-                          onCommit={(value) => handleItemNoteChange(item.id, value)}
-                        />
                         <div className="space-y-0.5">
-                          <p className="text-sm text-slate-500">
-                            {formatCurrency(pricedItem?.price ?? item.price)} đ
+                          <p className="text-xs tabular-nums text-slate-600">
+                            Đơn giá {formatCurrency(pricedItem?.price ?? item.price)} đ
                           </p>
                           {(pricedItem?.surchargePerUnit || 0) > 0 && (
                             <p className="text-[11px] text-amber-700">
@@ -4083,14 +4182,22 @@ export default function CafePosPage() {
                           )}
                         </div>
                       </div>
-                      <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
-                        <div className="flex items-center gap-2">
+                      <p className="whitespace-nowrap text-right text-sm font-bold tabular-nums text-sky-800 sm:text-base">
+                        {formatCurrency(pricedItem?.lineTotal ?? item.price * item.quantity)} đ
+                      </p>
+                      <CartItemNoteInput
+                        itemName={item.name}
+                        value={item.note || ""}
+                        onCommit={(value) => handleItemNoteChange(item.id, value)}
+                      />
+                        <div className="inline-flex items-center self-center rounded-lg border border-sky-100 bg-sky-50">
                           <Button
                             variant="outline"
                             size="icon"
                             onClick={() => handleChangeQty(item.id, -1)}
                             disabled={!canDecreaseForCurrentRole}
-                            className="rounded-full cursor-pointer border-slate-200"
+                            aria-label={`Giảm số lượng ${item.name}`}
+                            className="h-9 w-9 rounded-md border-0 bg-transparent text-sky-800 shadow-none hover:bg-sky-100 hover:text-sky-950"
                             title={
                               !canDecreaseForCurrentRole && isRestaurantServer
                                 ? "Phục vụ chỉ giảm được số lượng vừa thêm"
@@ -4099,25 +4206,31 @@ export default function CafePosPage() {
                           >
                             <Minus className="h-4 w-4" />
                           </Button>
-                          <span className="w-8 text-center font-semibold text-black">
+                          <span className="min-w-6 px-1 text-center text-sm font-semibold tabular-nums text-slate-900">
                             {item.quantity}
                           </span>
                           <Button
                             variant="outline"
                             size="icon"
                             onClick={() => handleChangeQty(item.id, 1)}
-                            className="rounded-full cursor-pointer border-slate-200"
+                            aria-label={`Tăng số lượng ${item.name}`}
+                            className="h-9 w-9 rounded-md border-0 bg-transparent text-sky-800 shadow-none hover:bg-sky-100 hover:text-sky-950"
                           >
                             <Plus className="h-4 w-4" />
                           </Button>
                         </div>
-                        <div className="min-w-[90px] text-right text-base font-semibold text-slate-900">
-                          {formatCurrency(pricedItem?.lineTotal || item.price * item.quantity)} đ
-                        </div>
-                      </div>
                     </div>
                   );
                   })}
+                  {discoPurchases.length > 0 && (
+                    <DiscoGiftPicker
+                      key={JSON.stringify([storeId, activeOrderKey])}
+                      purchases={discoPurchases}
+                      catalog={discoGiftCatalog}
+                      gifts={discoGiftLines}
+                      onChange={discoGifts => updateActiveOrder(draft => ({ ...draft, discoGifts }))}
+                    />
+                  )}
                 </div>
 
                 <div className="space-y-3 border-t bg-white px-4 py-4">
@@ -4195,9 +4308,9 @@ export default function CafePosPage() {
 
       {showReceipt && receiptData && (
         <div className="fixed inset-0 z-50 bg-black/60 p-0 sm:flex sm:items-center sm:justify-center sm:p-3">
-          <div className="h-full max-h-[100dvh] w-full overflow-y-auto bg-white shadow-2xl sm:h-auto sm:max-h-[94vh] sm:max-w-[1300px] sm:overflow-hidden sm:rounded-2xl">
-            <div className="grid grid-cols-1 lg:min-h-[82vh] lg:grid-cols-[minmax(0,1fr)_430px]">
-              <div className="flex flex-col">
+          <div className="flex h-dvh w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:max-w-[1300px] sm:rounded-2xl">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:grid lg:grid-cols-[minmax(0,1fr)_430px] lg:overflow-hidden">
+              <div className="flex min-h-0 min-w-0 flex-col">
                 <div className="flex items-start justify-between border-b px-4 py-4 sm:px-6 sm:py-5">
                   <div>
                     <h3 className="text-xl font-bold text-slate-900 sm:text-3xl">
@@ -4209,7 +4322,7 @@ export default function CafePosPage() {
                     type="button"
                     onClick={() => setShowReceipt(false)}
                     disabled={isPaying}
-                    className="rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
                     aria-label="Đóng"
                   >
                     <span className="text-2xl leading-none">×</span>
@@ -4218,7 +4331,7 @@ export default function CafePosPage() {
 
                 <div className="px-4 py-3 sm:px-6 sm:py-4 lg:flex-1 lg:overflow-auto">
                   <div className="overflow-hidden rounded-xl border border-slate-200">
-                    <div className="grid grid-cols-[minmax(0,1fr)_70px_120px_130px] bg-slate-100 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <div className="hidden grid-cols-[minmax(0,1fr)_70px_120px_130px] gap-x-2 bg-slate-100 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-600 sm:grid">
                       <span>Đồ uống</span>
                       <span className="text-center">SL</span>
                       <span className="text-right">Đơn giá</span>
@@ -4228,24 +4341,27 @@ export default function CafePosPage() {
                       {receiptData.items.map((item, idx) => (
                         <div
                           key={`${item.id}-${idx}`}
-                          className="grid grid-cols-[minmax(0,1fr)_70px_120px_130px] px-4 py-3 text-sm"
+                          className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-3 py-3 text-sm tabular-nums sm:grid-cols-[minmax(0,1fr)_70px_120px_130px] sm:gap-x-2 sm:px-4"
                         >
                           <div className="min-w-0">
-                            <p className="font-semibold text-slate-900">
+                            <p className="break-words font-semibold text-slate-900">
                               {idx + 1}. {item.name}
                             </p>
                             {item.note?.trim() && (
-                              <p className="mt-1 text-[13px] font-bold leading-snug text-slate-700">
+                              <p className={`mt-1 text-xs font-medium leading-snug ${item.giftForMenuId ? "text-emerald-800" : "text-slate-600"}`}>
                                 {item.note.trim()}
                               </p>
                             )}
+                            <p className="mt-1 text-xs text-slate-600 sm:hidden">
+                              {item.quantity} × {formatCurrency(item.price)} đ
+                            </p>
                           </div>
-                          <p className="text-center text-slate-700">{item.quantity}</p>
-                          <p className="text-right text-slate-700">
+                          <p className="hidden text-center text-slate-700 sm:block">{item.quantity}</p>
+                          <p className="hidden text-right text-slate-700 sm:block">
                             {formatCurrency(item.price)}
                           </p>
-                          <p className="text-right font-semibold text-slate-900">
-                            {formatCurrency(item.lineTotal)}
+                          <p className="whitespace-nowrap text-right font-semibold text-slate-900">
+                            {formatCurrency(item.lineTotal)}<span className="sm:hidden"> đ</span>
                           </p>
                         </div>
                       ))}
@@ -4253,7 +4369,7 @@ export default function CafePosPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between border-t bg-slate-50 px-4 py-3 sm:px-6 sm:py-4">
+                <div className="hidden items-center justify-between border-t bg-slate-50 px-4 py-3 sm:flex sm:px-6 sm:py-4">
                   <div className="flex items-center gap-2 text-lg font-semibold text-slate-800">
                     <span>Tổng thanh toán</span>
                     <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-sky-100 px-2 text-sm font-bold text-sky-700">
@@ -4266,7 +4382,7 @@ export default function CafePosPage() {
                 </div>
               </div>
 
-              <div className="flex flex-col border-t border-slate-200 bg-white lg:border-l lg:border-t-0">
+              <div className="flex min-h-0 min-w-0 flex-col border-t border-slate-200 bg-white lg:border-l lg:border-t-0">
                 <div className="flex items-center justify-between border-b px-4 py-4 sm:px-5">
                   <h4 className="text-xl font-bold text-slate-900 sm:text-2xl">
                     Chi tiết giao dịch
@@ -4275,7 +4391,7 @@ export default function CafePosPage() {
                     type="button"
                     onClick={() => setShowReceipt(false)}
                     disabled={isPaying}
-                    className="rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                    className="hidden rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 lg:block"
                     aria-label="Đóng"
                   >
                     <span className="text-2xl leading-none">×</span>
@@ -4290,7 +4406,7 @@ export default function CafePosPage() {
                     </span>
                   </div>
                   <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className="font-semibold text-slate-700" htmlFor="receipt-discount">
                         Giảm giá
                       </label>
@@ -4430,12 +4546,19 @@ export default function CafePosPage() {
                   </div>
                 </div>
 
-                <div className="sticky bottom-0 border-t bg-slate-50 p-3 sm:p-4">
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-[170px_minmax(0,1fr)]">
+              </div>
+            </div>
+            <div className="shrink-0 border-t border-slate-200 bg-slate-50 lg:grid lg:grid-cols-[minmax(0,1fr)_430px]">
+                <div className="px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 lg:col-start-2 lg:border-l lg:border-slate-200">
+                  <div className="mb-2 flex items-center justify-between gap-3 px-1 sm:hidden">
+                    <span className="text-sm font-medium text-slate-700">Khách cần trả</span>
+                    <strong className="text-lg tabular-nums text-sky-800">{formatCurrency(receiptPayableTotal)} đ</strong>
+                  </div>
+                  <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2 sm:grid-cols-[170px_minmax(0,1fr)]">
                     <Button
                       variant="outline"
                       onClick={handlePrintTemporaryReceipt}
-                      className="h-12 w-full border-sky-600 text-lg font-semibold text-sky-700 hover:bg-sky-50"
+                      className="h-12 w-full whitespace-nowrap border-sky-600 px-2 text-sm font-semibold text-sky-700 hover:bg-sky-50 sm:text-lg"
                     >
                       In tạm tính
                     </Button>
@@ -4443,13 +4566,12 @@ export default function CafePosPage() {
                       onClick={handleConfirmPrint}
                       disabled={isPaying}
                       isLoading={isPaying}
-                      className="h-12 w-full bg-sky-600 text-lg font-semibold hover:bg-sky-700"
+                      className="h-12 w-full whitespace-nowrap bg-sky-700 px-2 text-base font-semibold text-white hover:bg-sky-800 sm:text-lg"
                     >
                       Thanh toán
                     </Button>
                   </div>
                 </div>
-              </div>
             </div>
           </div>
         </div>
@@ -5060,26 +5182,29 @@ export default function CafePosPage() {
               <div>
                 <h3 className="text-xl font-bold text-slate-900">Báo cáo cuối ngày</h3>
                 <p className="text-sm text-slate-500">
-                  {stores.find(item => item.id === storeId)?.name || RECEIPT_STORE_INFO[storeId]?.title || storeId}
+                  {reportStoreName || RECEIPT_STORE_INFO[storeId]?.title || storeId}
                 </p>
               </div>
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="min-w-[150px] flex-1 lg:flex-none">
+              <div className="flex min-w-0 flex-wrap items-end gap-2">
+                <label className="w-full min-w-0 sm:w-auto sm:min-w-[190px] sm:flex-1 lg:flex-none">
                   <span className="mb-1 block text-xs font-semibold text-slate-500">Ngày báo cáo</span>
-                  <input
-                    type="date"
-                    value={dailyReportDate}
-                    disabled={isLoadingDailyReport}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      if (!value) return;
-                      setDailyReportDate(value);
-                      void loadDailyReport(value, dailyReportShift);
-                    }}
-                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:opacity-60"
-                  />
+                  {/* iOS WebKit can add the date input's padding outside its declared width. */}
+                  <span className="flex h-9 min-w-0 items-center overflow-hidden rounded-md border border-slate-300 bg-white px-3 focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-100">
+                    <input
+                      type="date"
+                      value={dailyReportDate}
+                      disabled={isLoadingDailyReport}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (!value) return;
+                        setDailyReportDate(value);
+                        void loadDailyReport(value, dailyReportShift);
+                      }}
+                      className="block h-full w-full min-w-0 max-w-full appearance-none border-0 bg-transparent p-0 text-base text-slate-900 outline-none disabled:opacity-60 sm:text-sm [&::-webkit-date-and-time-value]:text-left"
+                    />
+                  </span>
                 </label>
-                <label className="min-w-[130px] flex-1 lg:flex-none">
+                <label className="w-full min-w-0 sm:w-auto sm:min-w-[130px] sm:flex-1 lg:flex-none">
                   <span className="mb-1 block text-xs font-semibold text-slate-500">Phạm vi báo cáo</span>
                   <select
                     value={dailyReportShift}
@@ -5089,7 +5214,7 @@ export default function CafePosPage() {
                       setDailyReportShift(value);
                       void loadDailyReport(dailyReportDate, value);
                     }}
-                    className="h-9 w-full cursor-pointer rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="block h-9 w-full min-w-0 cursor-pointer rounded-md border border-slate-300 bg-white px-3 text-base font-semibold text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
                   >
                     <option value="all">Cả ngày</option>
                     <option value="shift_1">Ca 1</option>
@@ -5197,6 +5322,21 @@ export default function CafePosPage() {
                         <div className="flex justify-between"><span>Doanh thu két</span><strong>{formatCurrency(dailyTillRevenue)} đ</strong></div>
                         <div className="flex justify-between"><span>Tiền dư</span><strong className="text-emerald-700">+{formatCurrency(dailyCashSurplus)} đ</strong></div>
                         <div className="flex justify-between border-t pt-2"><span>Tiền bàn giao{dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : ""}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
+                        {showStandardDailyHandover && (
+                          <div className="flex justify-between gap-2">
+                            <span>Tiền bàn giao chuẩn</span>
+                            {standardDailyHandoverBalance === null ? (
+                              <span className="text-right text-slate-600">Chưa đủ số tiền chốt ca</span>
+                            ) : (
+                              <strong className="text-right text-sky-700">
+                                {formatCurrency(Math.max(0, standardDailyHandoverBalance))} đ
+                                {standardDailyHandoverBalance < 0 && (
+                                  <span className="text-rose-700"> ({formatCurrency(standardDailyHandoverBalance)} đ)</span>
+                                )}
+                              </strong>
+                            )}
+                          </div>
+                        )}
                         <div className="border-t pt-2 flex justify-between"><span>Phiếu thu ({dailyReportVouchers.filter((voucher) => !voucher.isCancelled && voucher.type === "income").length})</span><strong className="text-emerald-700">+{formatCurrency(dailyReport.incomeVouchers)} đ</strong></div>
                         <div className="flex justify-between"><span>Phiếu chi ({dailyReportVouchers.filter((voucher) => !voucher.isCancelled && voucher.type === "expense").length})</span><strong className="text-rose-700">-{formatCurrency(dailyReport.expenseVouchers)} đ</strong></div>
                         {dailyReportVouchers.filter(v => !v.isCancelled && v.sourceShiftId).map(v => <p key={v.id} className="text-xs text-slate-500">{transferVoucherNote(v)}</p>)}

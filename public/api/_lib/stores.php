@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/disco_gifts.php';
 
 /** Upgrade existing installations without changing store IDs or historical rows. */
 function stores_ensure_schema(PDO $pdo): void
@@ -20,7 +21,7 @@ function stores_ensure_schema(PDO $pdo): void
             if (($e->errorInfo[1] ?? null) !== 1060) throw $e;
         }
     }
-    foreach (['shift_report_products_json'=>'TEXT NULL','takeaway_shift_enabled'=>'TINYINT NOT NULL DEFAULT 0','takeaway_shift_count'=>'INT NOT NULL DEFAULT 1','takeaway_final_shift'=>'INT NOT NULL DEFAULT 1'] as $name=>$definition) {
+    foreach (['shift_report_products_json'=>'TEXT NULL','takeaway_shift_enabled'=>'TINYINT NOT NULL DEFAULT 0','takeaway_shift_count'=>'INT NOT NULL DEFAULT 1','takeaway_final_shift'=>'INT NOT NULL DEFAULT 1','disco_gifts_enabled'=>'TINYINT NULL DEFAULT NULL'] as $name=>$definition) {
         if (in_array($name,$columns,true)) continue;
         try { $pdo->exec("ALTER TABLE stores ADD COLUMN $name $definition"); }
         catch (PDOException $e) { if (($e->errorInfo[1] ?? null)!==1060) throw $e; }
@@ -32,13 +33,15 @@ function stores_map(array $row): array
 {
     return ['shiftReportProducts'=>json_decode($row['shift_report_products_json'] ?? '[]', true) ?: [], 'showInSwitcher'=>(bool)($row['show_in_switcher']??true), 'showInRevenue'=>(bool)($row['show_in_revenue']??false), 'id'=>(string)$row['id'], 'name'=>(string)$row['name'], 'address'=>(string)$row['address'],
         'takeawayShiftEnabled'=>(bool)($row['takeaway_shift_enabled']??false), 'takeawayShiftCount'=>(int)($row['takeaway_shift_count']??1), 'takeawayFinalShift'=>(int)($row['takeaway_final_shift']??1),
+        'discoGiftsEnabled'=>disco_gifts_store($row) && (bool)($row['disco_gifts_enabled'] ?? true),
         'takeawayPrintingEnabled'=>(bool)$row['takeaway_printing_enabled'], 'isTakeAway'=>(bool)$row['is_take_away'], 'isActive'=>(bool)$row['is_active'], 'deletedAt'=>$row['deleted_at']];
 }
 
-function stores_find(PDO $pdo, string $id): ?array
+function stores_find(PDO $pdo, string $id, bool $lock = false): ?array
 {
     stores_ensure_schema($pdo);
-    $query = $pdo->prepare('SELECT * FROM stores WHERE id=?');
+    $forUpdate = $lock && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite' ? ' FOR UPDATE' : '';
+    $query = $pdo->prepare('SELECT * FROM stores WHERE id=?' . $forUpdate);
     $query->execute([$id]);
     $row = $query->fetch(PDO::FETCH_ASSOC);
     return $row ? stores_map($row) : null;
@@ -107,6 +110,12 @@ function stores_save(PDO $pdo, array $user, ?string $id, array $input): array
         if ($length === false || $length > $limit) throw new DomainException('Tên tối đa 255 ký tự, địa chỉ tối đa 500 ký tự.',422);
     }
     if ($values['name'] === '') throw new DomainException('Vui lòng nhập tên quầy.',422);
+    if (array_key_exists('discoGiftsEnabled', $input)) {
+        if (!is_bool($input['discoGiftsEnabled'])) throw new DomainException('Trạng thái khuyến mãi không hợp lệ.', 422);
+        if ($input['discoGiftsEnabled'] && !disco_gifts_store(['id'=>$id, 'name'=>$values['name']])) {
+            throw new DomainException('Chương trình mua 1 tặng 1 chỉ áp dụng tại Disco 1.', 422);
+        }
+    }
     $reportProducts = null;
     if (array_key_exists('shiftReportProducts', $input)) {
         if (!is_array($input['shiftReportProducts']) || !array_is_list($input['shiftReportProducts']) || count($input['shiftReportProducts']) > 100) {
@@ -165,6 +174,9 @@ function stores_save(PDO $pdo, array $user, ?string $id, array $input): array
         $query->execute($params);
     }
     if ($reportProducts !== null) $pdo->prepare('UPDATE stores SET shift_report_products_json=? WHERE id=?')->execute([json_encode($reportProducts,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$id]);
+    if (array_key_exists('discoGiftsEnabled', $input)) {
+        $pdo->prepare('UPDATE stores SET disco_gifts_enabled=? WHERE id=?')->execute([(int)$input['discoGiftsEnabled'], $id]);
+    }
     $saved = stores_find($pdo,$id);
     if (!$saved || $saved['deletedAt'] !== null) throw new DomainException('Quầy đã bị xoá.',409);
     if ($ownsTransaction) $pdo->commit();
