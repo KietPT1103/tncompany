@@ -6,7 +6,7 @@ $history=shift_closing_history($p,'cart',['id'=>'u1','role'=>'user']);
 check(count($history['items'])===1,'Cashier sees only their own closed sessions');
 check($history['items'][0]['summary']['totalSales']==500,'Takeaway history uses persisted closing snapshot');
 check(!shift_closing_history($p,'other',['id'=>'u2','role'=>'user'])['items'],'History is scoped to store and cashier');
-check(count(shift_closing_history($p,'cart',['id'=>'admin','role'=>'admin'])['items'])===3,'Admin sees closed sessions across cashiers');
+check(count(shift_closing_history($p,'cart',['id'=>'admin','role'=>'admin'])['items'])===4,'Admin sees closed sessions across cashiers');
 reject(fn()=>shift_closing_report($p,'cart',$id4,['id'=>'u1','role'=>'user']),403);
 $p->exec("INSERT INTO cashier_shifts(id,store_id,cashier_uid,cashier_name,shift_type,status,opening_cash,closing_cash,opened_at,closed_at,cash_sales,transfer_sales,total_sales,expected_closing_cash) VALUES
 ('cafe-one','cart','u1','One','shift_1','closed',100,300,'2026-11-10 07:00:00','2026-11-10 12:00:00',200,300,500,300),

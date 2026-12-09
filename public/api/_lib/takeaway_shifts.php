@@ -87,6 +87,14 @@ function takeaway_shift_open(PDO $pdo,string $storeId,string $cashier,string $na
         $statement=$pdo->prepare('SELECT * FROM takeaway_business_cycles WHERE store_id=? AND closed_at IS NULL'.shift_lock_suffix($pdo));
         $statement->execute([$storeId]);
         $cycle=$statement->fetch(PDO::FETCH_ASSOC);
+        if ($cycle && $cycle['business_date'] < substr($now,0,10)) {
+            if ($shiftNumber!==1) throw new ShiftManagementError('Ngày mới phải bắt đầu từ Ca 1. Không thể mở thêm ca cho ngày kinh doanh cũ.',409);
+            $statement=$pdo->prepare("SELECT s.id FROM cashier_shifts s JOIN takeaway_shift_sessions t ON t.shift_id=s.id WHERE t.cycle_id=? AND s.status='open'");
+            $statement->execute([$cycle['id']]);
+            if ($statement->fetchColumn()) throw new ShiftManagementError('Hãy đóng các ca ngày cũ trước khi mở Ca 1 của ngày mới.',409);
+            $pdo->prepare('UPDATE takeaway_business_cycles SET closed_at=? WHERE id=?')->execute([$now,$cycle['id']]);
+            $cycle=false;
+        }
         if (!$cycle) {
             if ($shiftNumber!==1) throw new ShiftManagementError('Ca 1 phải mở ngày kinh doanh trước.',409);
             $statement=$pdo->prepare("SELECT s.id FROM cashier_shifts s LEFT JOIN takeaway_shift_sessions t ON t.shift_id=s.id WHERE s.store_id=? AND s.status='open' AND t.shift_id IS NULL");
@@ -100,6 +108,12 @@ function takeaway_shift_open(PDO $pdo,string $storeId,string $cashier,string $na
         $prior=$statement->fetchAll(PDO::FETCH_COLUMN);
         if (in_array('open',$prior,true)) throw new ShiftManagementError('Ca này đã có nhân viên đang làm.',409);
         if ($prior && ($input['confirmReopen']??false)!==true) throw new ShiftManagementError('Ca này đã kết thúc trong vòng đang chạy. Hãy xác nhận mở thêm ca.',409);
+        for ($number=1;$number<$shiftNumber;$number++) {
+            $statement=$pdo->prepare("SELECT s.status FROM cashier_shifts s JOIN takeaway_shift_sessions t ON t.shift_id=s.id WHERE t.cycle_id=? AND t.shift_number=?");
+            $statement->execute([$cycle['id'],$number]);
+            $statuses=$statement->fetchAll(PDO::FETCH_COLUMN);
+            if (!$statuses || in_array('open',$statuses,true)) throw new ShiftManagementError('Phải mở và đóng Ca '.$number.' trước khi mở Ca '.$shiftNumber.'.',409);
+        }
         $shiftId=bin2hex(random_bytes(16));
         $pdo->prepare("INSERT INTO cashier_shifts(id,store_id,cashier_uid,cashier_name,shift_type,status,opening_cash,open_note,opened_by_device_id,opened_by_device_name,opened_at) VALUES(?,?,?,?,'single','open',?,?,?,?,?)")->execute([$shiftId,$storeId,$cashier,$name,(float)$input['openingCash'],trim((string)($input['openNote']??'')),substr((string)$input['deviceId'],0,100),substr((string)($input['deviceName']??'POS'),0,255),$now]);
         $pdo->prepare('INSERT INTO takeaway_shift_sessions(shift_id,cycle_id,store_id,shift_number,is_final,shift_count) VALUES(?,?,?,?,?,?)')->execute([$shiftId,$cycle['id'],$storeId,$shiftNumber,(int)($shiftNumber===$finalShift),$shiftCount]);

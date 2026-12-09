@@ -1282,6 +1282,19 @@ if ($method === 'POST' && $resource === 'shifts') {
         if ($shiftRow) {
             $alreadyOpen = true;
         } else {
+            $requestedShift=(string)($body['shiftType'] ?? 'single');
+            if (in_array($requestedShift,['shift_1','shift_2','shift_3'],true)) {
+                $requestedNumber=(int)substr($requestedShift,-1);
+                for ($number=1;$number<$requestedNumber;$number++) {
+                    $prior=db()->prepare('SELECT status FROM cashier_shifts WHERE store_id=? AND shift_type=? AND opened_at>=? AND opened_at<?');
+                    $prior->execute([$storeId,'shift_'.$number,date('Y-m-d 00:00:00'),date('Y-m-d 00:00:00',strtotime('+1 day'))]);
+                    $statuses=$prior->fetchAll(PDO::FETCH_COLUMN);
+                    if (!$statuses || in_array('open',$statuses,true)) {
+                        db()->rollBack();
+                        respond_error('Phải mở và đóng Ca '.$number.' trong hôm nay trước khi mở Ca '.$requestedNumber.'.',409);
+                    }
+                }
+            }
             $previous = db()->prepare("SELECT id FROM cashier_shifts WHERE store_id=? AND cashier_uid=? AND shift_type=? AND status='closed' AND opened_at>=? AND opened_at<? LIMIT 1");
             $previous->execute([$storeId,$cashierUid,(string)($body['shiftType'] ?? 'single'),date('Y-m-d 00:00:00'),date('Y-m-d 00:00:00',strtotime('+1 day'))]);
             if ($previous->fetchColumn() && ($body['confirmReopen'] ?? false) !== true) {
