@@ -4,7 +4,8 @@ import { InventoryPagination } from "@/components/ui/InventoryPagination";
 import { paginateItems } from "@/lib/listPagination";
 import { inventoryToday } from "@/lib/inventoryPeriods";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, LoaderCircle, RefreshCw, Search } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Download, LoaderCircle, RefreshCw, Search } from "lucide-react";
+import { exportInventoryHistory } from "./inventoryHistoryExport";
 import { useStore } from "@/context/StoreContext";
 import { getAllInventoryHistory, type InventoryHistoryEntry } from "@/services/inventoryHistoryService";
 
@@ -26,6 +27,7 @@ export default function InventoryHistoryTab() {
   const [entries, setEntries] = useState<InventoryHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   const loadSequence = useRef(0);
   async function load() {
@@ -53,11 +55,23 @@ export default function InventoryHistoryTab() {
   const receiptTotal = rows.filter(({ entry }) => entry.type === "receipt").reduce((sum, row) => sum + row.item.quantity, 0);
   const issueTotal = rows.filter(({ entry }) => entry.type === "issue").reduce((sum, row) => sum + row.item.quantity, 0);
 
+  async function handleExport() {
+    setExporting(true);
+    try {
+      await exportInventoryHistory(rows, {storeId, type, dateFrom, dateTo, query});
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Không thể xuất Excel lịch sử kho.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return <div className="mx-auto max-w-[1680px] space-y-5 p-4 sm:p-6">
     <section className="rounded-2xl border bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><h2 className="text-2xl font-black text-emerald-950">Lịch sử thay đổi tồn kho</h2><p className="text-sm text-slate-500">Đối chiếu chi tiết từng nguyên liệu, số lượng, giá nhập và người thực hiện.</p></div>
         <div className="flex flex-wrap items-end gap-2">
+          <button onClick={() => void handleExport()} disabled={loading || exporting || !!error || rows.length === 0} className="flex h-10 items-center gap-2 rounded-lg border border-emerald-700 px-4 font-bold text-emerald-800 disabled:opacity-50">{exporting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}{exporting ? "Đang xuất..." : "Xuất Excel"}</button>
           <label className="text-xs font-bold text-slate-600">Loại<select value={type} onChange={(event) => setType(event.target.value as typeof type)} className="mt-1 block h-10 rounded-lg border px-3 text-sm"><option value="all">Tất cả</option><option value="receipt">Nhập kho</option><option value="issue">Xuất kho</option><option value="check">Kiểm kho / sửa tồn</option></select></label>
           <InventoryDateFilter disabled={loading} from={dateFrom} to={dateTo} onChange={(from,to)=>{setDateFrom(from);setDateTo(to)}}/><button onClick={() => void load()} disabled={loading} className="flex h-10 items-center gap-2 rounded-lg border border-emerald-700 px-4 font-bold text-emerald-800 disabled:opacity-50"><RefreshCw className="h-4 w-4" /> Xem</button>
         </div>
