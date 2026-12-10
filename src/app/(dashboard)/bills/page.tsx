@@ -6,7 +6,7 @@ import {
   Bill,
   cancelBill,
   deleteBill,
-  getBills,
+  getAllBills,
   PaymentMethod,
   updateBill,
 } from "@/services/billService";
@@ -18,7 +18,7 @@ import {
   cancelCashVoucher,
   createCashVoucher,
   getCashVoucherCategories,
-  getCashVouchers,
+  getAllCashVouchers,
   getVoucherEvidenceOptions,
   updateCashVoucherBasic,
   transferVoucherNote,
@@ -417,21 +417,19 @@ export default function BillsPage() {
     try {
       const { start, end } = getRange();
       const [billData, voucherData, voucherCategoryData] = await Promise.all([
-        getBills({
+        getAllBills({
           dateBasis: 'business',
           startDate: start,
           endDate: end,
           storeId,
           status: billVisibility,
-          limitCount: 2000,
         }),
-        getCashVouchers({
+        getAllCashVouchers({
           dateBasis: 'business',
           startDate: start,
           endDate: end,
           storeId,
           status: voucherVisibility,
-          limitCount: 2000,
         }),
         getCashVoucherCategories(storeId),
       ]);
