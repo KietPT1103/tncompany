@@ -35,6 +35,11 @@ function closing(PDO $p,string $id,float $cash=300,array $extra=[]): array {
 $body=closing($p,$id1);
 reject(fn()=>takeaway_shift_close($p,'cart',$id1,['role'=>'user','id'=>'u2'],$body,'2026-11-12 11:50:00'),403);
 $closed1=takeaway_shift_close($p,'cart',$id1,['role'=>'user','id'=>'u1'],$body,'2026-11-12 11:50:00');
+reject(fn()=>takeaway_shift_open($p,'cart','u1','One',$input,'2026-11-12 11:59:02'),409);
+reject(fn()=>takeaway_shift_open($p,'cart','u1','One',array_merge($input,['confirmReopen'=>true]),'2026-11-12 11:59:02'),409);
+$p->exec("INSERT INTO user_takeaway_shifts VALUES('replacement','cart',1)");
+reject(fn()=>takeaway_shift_open($p,'cart','replacement','Replacement',array_merge($input,['confirmReopen'=>true]),'2026-11-12 12:00:00'),409);
+$p->exec("DELETE FROM user_takeaway_shifts WHERE user_id='replacement'");
 check($closed1['report']['summary']['totalSales']===500.0, 'Shift includes all assigned sales');
 check(takeaway_shift_close($p,'cart',$id1,['role'=>'user','id'=>'u1'],$body,'2026-11-12 11:51:00')['idempotent'], 'Close replay returns persisted report');
 $second=takeaway_shift_open($p,'cart','u2','Two',$input,'2026-11-12 23:51:00');$id2=$second['item']['id'];
@@ -58,6 +63,7 @@ check(!cash_transfers_same_business_day($p,takeaway_shift_row($p,'cart',$id2),ta
 $one=takeaway_shift_open($p,'other','u1','One',$input,'2026-11-13 03:00:00');
 $oneBody=['closingCash'=>100,'summary'=>takeaway_shift_summary($one['item'])];
 check(takeaway_shift_close($p,'other',$one['item']['id'],['role'=>'user','id'=>'u1'],$oneBody,'2026-11-13 04:00:00')['report']['isFinalShift'], 'One-slot store closes its cycle');
+reject(fn()=>takeaway_shift_open($p,'other','u1','One',array_merge($input,['confirmReopen'=>true]),'2026-11-13 05:00:00'),409);
 $zero=takeaway_shift_open($p,'other','u1','One',['openingCash'=>0,'deviceId'=>'zero-device'],'2026-11-14 08:00:00');
 check((float)$zero['item']['opening_cash']===0.0,'Takeaway persists an explicit zero opening balance');
 $zeroClose=takeaway_shift_close($p,'other',$zero['item']['id'],['role'=>'user','id'=>'u1'],['closingCash'=>0,'summary'=>takeaway_shift_summary($zero['item'])],'2026-11-14 09:00:00');

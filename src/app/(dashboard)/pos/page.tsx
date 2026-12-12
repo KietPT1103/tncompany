@@ -2457,7 +2457,7 @@ export default function CafePosPage() {
 
     setIsOpeningShift(true);
     try {
-      const previous = await getShiftReopenWarning(storeId, user.uid, shiftType);
+      const previous = usesTakeawayShifts ? null : await getShiftReopenWarning(storeId, user.uid, shiftType);
       if (previous && !window.confirm(`Ca ${previous.shiftNumber || getShiftLabel(shiftType)} đã được mở và đóng. Bạn có chắc muốn mở thêm ca?`)) return;
       const result = await openShift({
         storeId,

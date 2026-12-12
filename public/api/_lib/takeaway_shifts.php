@@ -84,6 +84,9 @@ function takeaway_shift_open(PDO $pdo,string $storeId,string $cashier,string $na
         $shiftCount=(int)$config['takeaway_shift_count'];
         $finalShift=(int)$config['takeaway_final_shift'];
         if ($shiftNumber<1 || $shiftNumber>$shiftCount) throw new ShiftManagementError('Tài khoản chưa được gán ca hợp lệ tại quầy này.');
+        $statement=$pdo->prepare('SELECT s.id FROM cashier_shifts s JOIN takeaway_shift_sessions t ON t.shift_id=s.id AND t.store_id=s.store_id JOIN takeaway_business_cycles c ON c.id=t.cycle_id AND c.store_id=t.store_id WHERE t.store_id=? AND t.shift_number=? AND c.business_date=? LIMIT 1');
+        $statement->execute([$storeId,$shiftNumber,substr($now,0,10)]);
+        if ($statement->fetchColumn()) throw new ShiftManagementError('Ca '.$shiftNumber.' đã được mở trong ngày kinh doanh này. Không thể mở thêm ca trùng.',409);
         $statement=$pdo->prepare('SELECT * FROM takeaway_business_cycles WHERE store_id=? AND closed_at IS NULL'.shift_lock_suffix($pdo));
         $statement->execute([$storeId]);
         $cycle=$statement->fetch(PDO::FETCH_ASSOC);
@@ -107,7 +110,7 @@ function takeaway_shift_open(PDO $pdo,string $storeId,string $cashier,string $na
         $statement->execute([$cycle['id'],$shiftNumber]);
         $prior=$statement->fetchAll(PDO::FETCH_COLUMN);
         if (in_array('open',$prior,true)) throw new ShiftManagementError('Ca này đã có nhân viên đang làm.',409);
-        if ($prior && ($input['confirmReopen']??false)!==true) throw new ShiftManagementError('Ca này đã kết thúc trong vòng đang chạy. Hãy xác nhận mở thêm ca.',409);
+        if ($prior) throw new ShiftManagementError('Ca này đã kết thúc trong ngày kinh doanh này. Không thể mở thêm ca trùng.',409);
         for ($number=1;$number<$shiftNumber;$number++) {
             $statement=$pdo->prepare("SELECT s.status FROM cashier_shifts s JOIN takeaway_shift_sessions t ON t.shift_id=s.id WHERE t.cycle_id=? AND t.shift_number=?");
             $statement->execute([$cycle['id'],$number]);
