@@ -23,8 +23,7 @@ try {
     $action=(string)($body['action']??'');
     if ($action === 'shift-slip') {
         require_once __DIR__.'/_lib/takeaway_shifts.php';
-        $disco1 = preg_match('/^disco[ _-]*1$/iD', trim($storeId)) || preg_match('/^disco[ _-]*1$/iD', trim($store['name']));
-        if (!$disco1) throw new DomainException('In phiếu kết ca qua máy bill chỉ áp dụng tại Disco1.');
+        if (!shift_tracks_till($storeId, $store['name'])) throw new DomainException('In phiếu kết ca qua máy bill chỉ áp dụng tại Disco 1 và Bậu.');
         if (!$store['takeawayPrintingEnabled']) throw new DomainException('Quầy chưa bật máy in takeaway.');
         $shiftId = (string)($body['shiftId'] ?? '');
         try {

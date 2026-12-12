@@ -143,8 +143,15 @@ function takeaway_shift_owner(array $row,array $user): void
     if (($user['role']??'')==='user' && $row['cashier_uid']!==($user['id']??'')) throw new ShiftManagementError('Ca không thuộc tài khoản hiện tại.',403);
 }
 
-function takeaway_cycle_totals(PDO $pdo,array $binding): array
+function shift_tracks_till(string $storeId, string $name): bool
 {
+    return (bool)preg_match('/^disco[ _-]*1$/iD', trim($storeId))
+        || (bool)preg_match('/^(?:disco[ _-]*1|bậu|ba\x{0323}\x{0302}u)$/iuD', trim($name));
+}
+
+function takeaway_cycle_totals(PDO $pdo,array $binding, bool $withTill = false): array
+{
+    $entries = [];
     $slots=[];
     for ($shiftNumber = 1; $shiftNumber <= $binding['shift_count']; $shiftNumber++) {
         $slots[$shiftNumber] = [
@@ -165,9 +172,16 @@ function takeaway_cycle_totals(PDO $pdo,array $binding): array
         foreach (['totalSales','cashSales','transferSales','incomeVouchers','expenseVouchers'] as $key) $slots[$n][$key]+=$summary[$key];
         $out=cash_transfers_outgoing($pdo,$binding['store_id'],$row['id']);
         $slots[$n]['expectedHandover']+=max(0.0,$summary['cashSales']+$summary['incomeVouchers']-$summary['expenseVouchers']-$out);
-        $slots[$n]['actualHandover']+=max(0.0,(float)$current['closing_cash']-(float)$current['opening_cash']-$out);
+        $opening = (float)$current['opening_cash'];
+        $actual = max(0.0, (float)$current['closing_cash'] - $opening - $out);
+        $slots[$n]['actualHandover'] += $actual;
+        if ($withTill) $entries[] = ['number'=>$n, 'openingCash'=>$opening, 'actualHandover'=>$actual];
     }
     $result=['shifts'=>array_values($slots)];
+    if ($withTill) {
+        usort($entries, static fn($a, $b) => $a['number'] <=> $b['number']);
+        $result['tillEntries'] = $entries;
+    }
     foreach (['totalSales','cashSales','transferSales','incomeVouchers','expenseVouchers','expectedHandover','actualHandover'] as $key) $result[$key]=array_sum(array_column($slots,$key));
     $result['difference']=$result['actualHandover']-$result['expectedHandover'];
     return $result;
@@ -206,6 +220,7 @@ function takeaway_shift_close(PDO $pdo,string $storeId,string $shiftId,array $us
         $row=takeaway_shift_row($pdo,$storeId,$shiftId);
         shift_validate_close_preview($row,is_array($input['summary']??null)?$input['summary']:[],isset($input['expectedOpenedAt'])?(string)$input['expectedOpenedAt']:null);
         $pdo->prepare("UPDATE cashier_shifts SET status='closed',closed_at=?,closing_cash=?,close_note=? WHERE id=? AND store_id=?")->execute([$now,(float)$input['closingCash'],trim((string)($input['closeNote']??'')),$shiftId,$storeId]);
+        $withTill = shift_tracks_till($storeId, $config['name']);
         $report = [
             'version' => 1,
             'storeId' => $storeId,
@@ -222,9 +237,10 @@ function takeaway_shift_close(PDO $pdo,string $storeId,string $shiftId,array $us
             'cashierName' => $row['cashier_name'],
             'note' => trim((string)($input['closeNote'] ?? '')),
             'summary' => takeaway_shift_summary($row),
-            'cycle' => $binding['is_final'] ? takeaway_cycle_totals($pdo,$binding) : null,
+            'cycle' => $binding['is_final'] ? takeaway_cycle_totals($pdo,$binding,$withTill) : null,
             'dailyProducts' => shift_report_products($pdo,$storeId,substr($row['opened_at'],0,10),$now),
         ];
+        if ($withTill) $report['transferOut'] = cash_transfers_outgoing($pdo, $storeId, $shiftId);
         $pdo->prepare('UPDATE takeaway_shift_sessions SET snapshot_json=? WHERE shift_id=?')->execute([json_encode($report,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$shiftId]);
         if ($binding['is_final']) $pdo->prepare('UPDATE takeaway_business_cycles SET closed_at=? WHERE id=? AND closed_at IS NULL')->execute([$now,$binding['cycle_id']]);
         $pdo->commit();

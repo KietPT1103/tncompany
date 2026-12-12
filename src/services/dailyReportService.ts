@@ -2,31 +2,25 @@ import { getAllBills, type Bill } from './billService';
 import { getAllCashVouchers, transferOutForShifts, type CashVoucher } from './cashVoucherService';
 import { getAdjustedShiftHandover, getShiftsForReport, type CashierShift, type ShiftType } from './shiftService';
 
-const STANDARD_TILL_RESERVE = 1_000_000;
+import { STANDARD_TILL_RESERVE, isBauStore, tillSummary } from '../features/stores/tillReserve';
 
-export function isBauStore(storeName?: string): boolean {
-  return storeName?.trim().normalize().toLowerCase() === 'bậu';
-}
-
-export function getHandoverAfterTillTopUps(
+export function getDailyTillSummary(
   shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], totalHandover: number
 ) {
-  const topUps: { shiftType: ShiftType; shiftNumber?: number | null; amount: number }[] = [];
-  let amount = totalHandover;
-  for (const shift of shifts) {
-    const shortfall = STANDARD_TILL_RESERVE - shift.openingCash;
-    if (!(shortfall > 0)) continue;
-    // Only retain what this shift can replenish. A remaining deficit carries into the next opening.
-    const retained = Math.min(shortfall, getAdjustedShiftHandover(shift, bills, vouchers));
-    if (!(retained > 0)) continue;
-    topUps.push({ shiftType: shift.shiftType, shiftNumber: shift.shiftNumber, amount: retained });
-    amount -= retained;
-  }
-  return topUps.length ? { amount, topUps } : null;
+  return tillSummary(shifts.map(shift => ({
+    number: shift.shiftNumber ?? (shift.shiftType === 'single' ? null : Number(shift.shiftType.slice(6))),
+    openingCash: shift.openingCash,
+    actualHandover: getAdjustedShiftHandover(shift, bills, vouchers),
+  })), totalHandover);
 }
 
-export function showsStandardDailyHandover(storeName: string | undefined, shiftType: ShiftType | 'all'): boolean {
-  return shiftType === 'all' && isBauStore(storeName);
+export function showsStandardDailyHandover(
+  storeName: string | undefined, shiftType: ShiftType | 'all', shifts: CashierShift[]
+): boolean {
+  return shiftType === 'all' && isBauStore(storeName) && shifts.some(shift =>
+    shift.openingCash < STANDARD_TILL_RESERVE ||
+    (shift.status === 'closed' && shift.closingCash != null && shift.closingCash < STANDARD_TILL_RESERVE)
+  );
 }
 
 export function getStandardDailyHandoverBalance(

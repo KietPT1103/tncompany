@@ -1,9 +1,10 @@
+import { closingTillEntry, tillRowsHtml, tillSummary, tracksTillReserve, type TillEntry } from '@/features/stores/tillReserve';
 import { printShiftSlip, usesShiftSlipPrinter } from "@/services/printShiftSlip";
 import { DiscoGiftPicker } from "@/features/stores/DiscoGiftPicker";
 import { SelectBox } from "@/components/ui/SelectBox";
 import { discoGiftReceiptItems, getDiscoGiftLines, isDiscoOne, type DiscoGiftChoice } from "@/features/stores/discoGiftPromotion";
 import { shiftHandoverReportHtml } from '@/features/stores/shiftHandoverReport';
-import { getHandoverAfterTillTopUps, getStandardDailyHandoverBalance, isBauStore, loadDailyReportData, showsStandardDailyHandover } from '@/services/dailyReportService';
+import { getDailyTillSummary, getStandardDailyHandoverBalance, loadDailyReportData, showsStandardDailyHandover } from '@/services/dailyReportService';
 import { closedShiftHandoverHtml } from '@/features/stores/closedShiftHandover';
 import { getDailyPosStock, type DailyPosStock } from "@/services/posDailyStock";
 import { apiRequest as linkedStockRequest } from "@/lib/api";
@@ -2584,6 +2585,8 @@ export default function CafePosPage() {
       const reconciledClosingCash = closeShiftSummary.expectedClosingCash;
       let endOfDayHandover: EndOfDayHandover | null = null;
       let endOfDayTransferNotes: string[] = [];
+      const withTill = tracksTillReserve(storeId, reportStoreName);
+      const dayEntries: TillEntry[] = [];
       if (activeShift.shiftType === "shift_3") {
         const shiftDate = activeShift.openedAt?.seconds
           ? new Date(activeShift.openedAt.seconds * 1000)
@@ -2634,8 +2637,10 @@ export default function CafePosPage() {
             const shiftClosingCash =
               shift.id === activeShift.id ? closingCash : shift.closingCash;
             if (shiftClosingCash === null || shiftClosingCash === undefined) return totals;
+            const outgoing = transferOutForShifts(dayVouchers, [shift.id]);
+            if (withTill) dayEntries.push(closingTillEntry(Number(shift.shiftType.slice(6)), shift.openingCash, shiftClosingCash, outgoing));
             totals[shift.shiftType as Exclude<ShiftType, "single">] +=
-              shiftClosingCash - Number(shift.openingCash || 0) - transferOutForShifts(dayVouchers, [shift.id]);
+              shiftClosingCash - Number(shift.openingCash || 0) - outgoing;
             return totals;
           },
           { shift_1: 0, shift_2: 0, shift_3: 0 } as Record<
@@ -2688,6 +2693,11 @@ export default function CafePosPage() {
         closeShiftSummary, closeShiftDrinkItems, closeShiftBakeryItems, reconciledClosingCash,
         handoverAmount, diffInfo, endOfDayHandover, endOfDayTransferNotes, finalClosingNote,
         dailyProducts: closingResult.dailyProducts,
+        shiftTill: withTill ? tillSummary([closingTillEntry(
+          activeShift.shiftType === "single" ? null : Number(activeShift.shiftType.slice(6)),
+          activeShift.openingCash, closingCash, closingResult.transferOut
+        )]) : undefined,
+        dayTill: dayEntries.length ? tillSummary(dayEntries) : undefined,
       });
 
       await printClosedShift(activeShift.id, printHtmlContent);
@@ -2834,7 +2844,7 @@ export default function CafePosPage() {
             <tr><td>Tiền bàn giao</td><td class="right"><strong>${formatCurrency(
               dailyAdjustedHandover
             )} đ</strong></td></tr>
-            ${actualHandover === null ? '' : `<tr><td>Tiền bàn giao thực tế<br><small>(${escapeHtml(tillTopUpReason)})</small></td><td class="right"><strong>${formatCurrency(actualHandover.amount)} đ</strong></td></tr>`}
+            ${tillRowsHtml(dailyTill)}
             <tr><td>Chuyển khoản</td><td class="right">${formatCurrency(
               dailyReport.transferSales
             )} đ</td></tr>
@@ -3336,14 +3346,10 @@ export default function CafePosPage() {
   );
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
   const handoverSuffix = dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : "";
-  const actualHandover = isDiscoStore || isBauStore(reportStoreName)
-    ? getHandoverAfterTillTopUps(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover)
-    : null;
-  const tillTopUpReason = actualHandover?.topUps.map(({ shiftType, shiftNumber, amount }) => {
-    const label = shiftNumber ? `ca ${shiftNumber}` : getShiftLabel(shiftType).toLowerCase();
-    return `Bù két ${label}: ${formatCurrency(amount)}đ`;
-  }).join(" · ") ?? "";
-  const showStandardDailyHandover = showsStandardDailyHandover(reportStoreName, dailyReportShift);
+  const dailyTill = tracksTillReserve(storeId, reportStoreName)
+    ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover)
+    : undefined;
+  const showStandardDailyHandover = showsStandardDailyHandover(reportStoreName, dailyReportShift, dailyReportShifts);
   const standardDailyHandoverBalance = showStandardDailyHandover
     ? getStandardDailyHandoverBalance(storeId, dailyReportShifts, dailyReportVouchers)
     : null;
@@ -5331,13 +5337,16 @@ export default function CafePosPage() {
                         <div className="flex justify-between"><span>Doanh thu két</span><strong>{formatCurrency(dailyTillRevenue)} đ</strong></div>
                         <div className="flex justify-between"><span>Tiền dư</span><strong className="text-emerald-700">+{formatCurrency(dailyCashSurplus)} đ</strong></div>
                         <div className="flex justify-between border-t pt-2"><span>Tiền bàn giao{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
-                        {actualHandover !== null && (
+                        {dailyTill?.details.map(({ label, amount }, index) => (
+                          <div key={index} className="flex justify-between gap-2 text-sm text-slate-600">
+                            <span>{label}</span>
+                            <span className="whitespace-nowrap">{formatCurrency(amount)} đ</span>
+                          </div>
+                        ))}
+                        {dailyTill?.amount != null && (
                           <div className="flex justify-between gap-2">
-                            <span>
-                              Tiền bàn giao thực tế{handoverSuffix}
-                              <span className="block text-xs text-slate-600">({tillTopUpReason})</span>
-                            </span>
-                            <strong className="whitespace-nowrap text-emerald-700">{formatCurrency(actualHandover.amount)} đ</strong>
+                            <span>Tiền bàn giao thực tế{handoverSuffix}</span>
+                            <strong className="whitespace-nowrap text-emerald-700">{formatCurrency(dailyTill.amount)} đ</strong>
                           </div>
                         )}
                         {showStandardDailyHandover && (

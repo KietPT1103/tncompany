@@ -9,6 +9,7 @@ const fixture = `
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {AccountEditorModal} from './src/features/accounts/account-management-ui';
+import {closedShiftHandoverHtml} from './src/features/stores/closedShiftHandover';
 import {takeawayShiftReportHtml} from './src/features/stores/takeawayShiftReport';
 import {printShiftSlip,usesShiftSlipPrinter} from './src/services/printShiftSlip';
 import {isPreviousDayShift} from './src/lib/shiftDay';
@@ -30,7 +31,7 @@ createRoot(document.getElementById('root')).render(<App/>);
  const report={storeName:'<Xe>',storeId:'cart',businessDate:'2026-11-12',shiftId:'s',shiftNumber:10,isFinalShift:true,openedAt:'2026-11-12 23:00:00',closedAt:'2026-11-13 01:00:00',openingCash:100,closingCash:300,cashierName:'A&B',note:'<script>bad</script>',summary,cycle:{...summary,shifts:Array.from({length:12},(_,i)=>({number:i+1,worked:i!==10,actualHandover:i===9?200:0})),expectedHandover:200,actualHandover:200,difference:0}};
  const html=takeawayShiftReportHtml(report);const doc=new DOMParser().parseFromString(html,'text/html');
  const store={id:'cart-001', name:'Disco 1', isTakeAway:true, takeawayPrintingEnabled:true};
- check('only Disco1 uses the bill helper for shift slips',usesShiftSlipPrinter(store) && !usesShiftSlipPrinter({...store,name:'Disco10'}) && !usesShiftSlipPrinter({...store,name:'Disco2'}) && !usesShiftSlipPrinter({...store,takeawayPrintingEnabled:false}));
+ check('Disco 1 and Bậu use the enabled bill helper',usesShiftSlipPrinter(store) && usesShiftSlipPrinter({...store,name:'Bậu'}) && !usesShiftSlipPrinter({...store,name:'Bậu 2'}) && !usesShiftSlipPrinter({...store,name:'Disco10'}) && !usesShiftSlipPrinter({...store,name:'Disco2'}) && !usesShiftSlipPrinter({...store,takeawayPrintingEnabled:false}));
  let browserPrints=0;
  await printShiftSlip('cart','s',html,true,()=>browserPrints++);
  const job=window.queuedShift;
@@ -41,6 +42,22 @@ createRoot(document.getElementById('root')).render(<App/>);
  check('final report covers business day and real close time',doc.body.textContent.includes('2026-11-12')&&doc.body.textContent.includes('2026-11-13 01:00:00')&&doc.body.textContent.includes('PHIẾU KẾT CA CUỐI NGÀY'));
  check('report prints dynamic slots beyond three',doc.body.textContent.includes('Ca 10')&&doc.body.textContent.includes('Ca 12')&&doc.body.textContent.includes('Ca 11 · Chưa phát sinh'));
  check('print escapes store cashier and notes',!doc.querySelector('script')&&doc.body.textContent.includes('<Xe>')&&doc.body.textContent.includes('A&B'));
+ for(const storeName of ['Bậu','Disco 1']){
+   const short={...report,storeName,shiftNumber:2,openingCash:686000,closingCash:2480000,isFinalShift:false,cycle:null};
+   const final={...short,shiftNumber:3,openingCash:1000000,closingCash:1000000,isFinalShift:true,cycle:{...report.cycle,actualHandover:1794000,tillEntries:[{number:2,openingCash:686000,actualHandover:1794000},{number:3,openingCash:1000000,actualHandover:0}]}};
+   for(const render of [takeawayShiftReportHtml,r=>closedShiftHandoverHtml(r,{drink:0,bakery:0})]){
+     for(const item of [short,final]){
+       await printShiftSlip('cart','s',render(item),true,()=>browserPrints++);
+       const rows=window.queuedShift.lines;
+       check(storeName+' short & replenished',rows.some(r=>r.text==='Thiếu két đầu ca 2'&&r.value==='314.000 đ')&&rows.some(r=>r.text==='Bù két ca 2'&&r.value==='314.000 đ'));
+       check(storeName+' actual',rows.some(r=>r.text==='Tiền bàn giao thực tế'&&r.value==='1.480.000 đ'));
+     }
+     const noFunds=render({...short,closingCash:686000});
+     check('no fictitious top-up',noFunds.includes('Thiếu két đầu ca 2')&&!noFunds.includes('Tiền bàn giao thực tế'));
+     check('transfer deducted once',render({...short,transferOut:20000}).includes('1.460.000 đ'));
+     check('other stores untouched',!render({...short,storeName:'Cà Go'}).includes('Thiếu két'));
+   }
+ }
  const pre=document.createElement('pre');pre.id='result';pre.textContent=JSON.stringify(checks);document.body.append(pre);
 })().catch(error=>{const pre=document.createElement('pre');pre.id='result';pre.textContent=JSON.stringify([...checks,[error.stack,false]]);document.body.append(pre);});
 `;
