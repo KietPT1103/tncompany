@@ -45,5 +45,5 @@ test('daily all includes mixed single and numbered shifts plus unassigned cash',
   assert.equal(getDailyAdjustedHandover(mixed,bills,vouchers,true),5150);
   assert.equal(getDailyAdjustedHandover([mixed[1]],bills,vouchers,false),3150);
   const page = readFileSync(path.join(root,'src/app/(dashboard)/pos/page.tsx'),'utf8');
-  assert.match(page,/getShiftsForReport\(\{ storeId, startDate: start, endDate: end, shiftType: "single" \}\)/);
+  assert.match(page, /await loadDailyReportData\(\{\s*storeId, startDate: start, endDate: end, shiftType,/);
 });

@@ -36,8 +36,40 @@ assert.equal(voucherCalls, 1);
 console.log('PASS vouchers follow shifts and nonnegative per-shift handover');
 
 const daily = await load('src/services/dailyReportService.ts');
+{
+  const first = { id: '1', status: 'closed', openingCash: 1686000, closingCash: 1372000 };
+  const second = { id: '2', shiftType: 'shift_2', shiftNumber: 2, status: 'closed', openingCash: 686000, closingCash: 2480000 };
+  const third = { id: '3', shiftType: 'shift_3', shiftNumber: 3, status: 'closed', openingCash: 1000000, closingCash: 1000000 };
+  const actual = (shifts, bills = [], vouchers = []) => daily.getHandoverAfterTillTopUps(
+    shifts, bills, vouchers, service.getDailyAdjustedHandover(shifts, bills, vouchers, true)
+  );
+  assert.equal(actual([first, third]), null);
+  const noTopUp = { ...first, shiftType: 'shift_1', openingCash: 686000, closingCash: 686000 };
+  assert.equal(actual([noTopUp]), null);
+  assert.equal(actual([noTopUp, { ...third, closingCash: 1500000 }]), null);
+  assert.equal(actual([{ ...second, status: 'open' }]), null);
+  const expected = { amount: 1480000, topUps: [{ shiftType: 'shift_2', shiftNumber: 2, amount: 314000 }] };
+  assert.deepEqual(actual([noTopUp, second]), expected);
+  assert.deepEqual(actual([second]), expected);
+  assert.deepEqual(actual([first, second, third]), expected);
+  assert.deepEqual(actual([{ ...second, status: 'open' }], [{ shiftId: '2', total: 1885000 }],
+    [{ shiftId: '2', type: 'expense', amount: 91000 }]), expected);
+  const partial = { ...second, closingCash: 800000 };
+  assert.equal(actual([partial]).amount, 0);
+  assert.deepEqual(actual([partial, { ...third, openingCash: 800000, closingCash: 1200000 }]), {
+    amount: 200000,
+    topUps: [
+      { shiftType: 'shift_2', shiftNumber: 2, amount: 114000 },
+      { shiftType: 'shift_3', shiftNumber: 3, amount: 200000 },
+    ],
+  });
+}
+const requestedShiftTypes = new Set();
 globalThis.dailyRequest = async (resource, options, params) => {
-  if (resource === 'shifts') return {items: params.shiftType === 'shift_1' ? [{id: 'today'}] : []};
+  if (resource === 'shifts') {
+    requestedShiftTypes.add(params.shiftType);
+    return {items: params.shiftType === 'shift_1' ? [{id: 'today'}] : []};
+  }
   if (params.shiftIds) {
     assert.equal(params.shiftIds, 'today');
     assert.equal(params.startDate, undefined, 'Include the selected shift past midnight');
@@ -54,17 +86,22 @@ globalThis.dailyRequest = async (resource, options, params) => {
   ]};
 };
 for (const shiftType of ['all', 'shift_1']) {
+  requestedShiftTypes.clear();
   const result = await daily.loadDailyReportData({storeId: 'cafe', startDate, endDate, shiftType});
+  assert.deepEqual(requestedShiftTypes, new Set(shiftType === 'all'
+    ? ['shift_1', 'shift_2', 'shift_3', 'single'] : [shiftType]));
   assert.deepEqual(result.bills.map(bill => bill.id), ['bills-after-midnight']);
   assert.deepEqual(result.vouchers.map(voucher => voucher.id), ['vouchers-after-midnight']);
 }
 console.log('PASS daily report excludes previous-day shifts and includes selected shifts beyond midnight');
 
 for (const name of ['Bậu', ' BẬU ', 'Ba\u0323\u0302u']) {
+  assert.equal(daily.isBauStore(name), true, name);
   assert.equal(daily.showsStandardDailyHandover(name, 'all'), true, name);
   assert.equal(daily.showsStandardDailyHandover(name, 'shift_3'), false, name);
 }
 for (const name of ['Bậu 2', 'Disco 1', 'Disco1', 'Cà Go', 'Cà phê', 'Tiệm Lẩu', 'Farm', 'Tiệm bánh', undefined]) {
+  assert.equal(daily.isBauStore(name), false, name);
   assert.equal(daily.showsStandardDailyHandover(name, 'all'), false, name);
 }
 
