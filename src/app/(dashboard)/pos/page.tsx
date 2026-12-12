@@ -296,6 +296,7 @@ export default function CafePosPage() {
   const currentStore = stores.find(store => store.id === storeId);
   const reportStoreName = currentStore?.name;
   const isDiscoStore = isDiscoOne(storeId, reportStoreName);
+  const tillDisplay = isDiscoStore ? 'topUpNote' : 'details';
   const hasDiscoGiftPromotion = isDiscoStore && currentStore?.discoGiftsEnabled !== false;
   const [linkedStock,setLinkedStock]=useState<Record<string,{received:number;quantity:number}>>({});
   useEffect(()=>{let active=true;const load=()=>linkedStockRequest<{items:Array<{posCode:string;received:number;quantity:number}>}>(`/inventory-pos-stock.php?storeId=${encodeURIComponent(storeId)}`).then(data=>{if(active)setLinkedStock(Object.fromEntries(data.items.map(item=>[item.posCode,item])))}).catch(()=>{if(active)setLinkedStock({})});void load();const timer=window.setInterval(load,15000);window.addEventListener('focus',load);window.addEventListener('pos-stock-changed',load);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',load);window.removeEventListener('pos-stock-changed',load)}},[storeId]);
@@ -2696,8 +2697,8 @@ export default function CafePosPage() {
         shiftTill: withTill ? tillSummary([closingTillEntry(
           activeShift.shiftType === "single" ? null : Number(activeShift.shiftType.slice(6)),
           activeShift.openingCash, closingCash, closingResult.transferOut
-        )]) : undefined,
-        dayTill: dayEntries.length ? tillSummary(dayEntries) : undefined,
+        )], tillDisplay) : undefined,
+        dayTill: dayEntries.length ? tillSummary(dayEntries, tillDisplay) : undefined,
       });
 
       await printClosedShift(activeShift.id, printHtmlContent);
@@ -3347,7 +3348,7 @@ export default function CafePosPage() {
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
   const handoverSuffix = dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : "";
   const dailyTill = tracksTillReserve(storeId, reportStoreName)
-    ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover)
+    ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover, tillDisplay)
     : undefined;
   const showStandardDailyHandover = showsStandardDailyHandover(reportStoreName, dailyReportShift, dailyReportShifts);
   const standardDailyHandoverBalance = showStandardDailyHandover
@@ -5345,7 +5346,10 @@ export default function CafePosPage() {
                         ))}
                         {dailyTill?.amount != null && (
                           <div className="flex justify-between gap-2">
-                            <span>Tiền bàn giao thực tế{handoverSuffix}</span>
+                            <span>
+                              Tiền bàn giao thực tế{handoverSuffix}
+                              {dailyTill.note && <span className="block text-xs text-slate-600">{dailyTill.note}</span>}
+                            </span>
                             <strong className="whitespace-nowrap text-emerald-700">{formatCurrency(dailyTill.amount)} đ</strong>
                           </div>
                         )}

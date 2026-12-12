@@ -47,6 +47,10 @@ const daily = await load('src/services/dailyReportService.ts');
   assert.deepEqual(actual([first, third]), { amount: null, details: [] });
   const noTopUp = { ...first, shiftType: 'shift_1', openingCash: 990000, closingCash: 990000 };
   const missing = { label: 'Thiếu két đầu ca 1', amount: 10000 };
+  assert.deepEqual(daily.getDailyTillSummary([noTopUp], [], [], 0, 'topUpNote'), { details: [], amount: null });
+  assert.deepEqual(daily.getDailyTillSummary([noTopUp, second, third], [], [], 1794000, 'topUpNote'), {
+    details: [], amount: 1480000, note: '(Bù két ca 2: 314.000đ)',
+  });
   assert.deepEqual(actual([noTopUp]), { amount: null, details: [missing] });
   assert.deepEqual(actual([noTopUp, { ...third, closingCash: 1500000 }]), { amount: null, details: [missing] });
   assert.equal(actual([{ ...second, status: 'open' }]).amount, null);

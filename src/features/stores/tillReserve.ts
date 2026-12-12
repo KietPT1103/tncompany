@@ -10,22 +10,29 @@ export function closingTillEntry(number: number | null, openingCash: number, clo
   return { number, openingCash, actualHandover: Math.max(0, closingCash - openingCash - transferOut) };
 }
 
-export function tillSummary(entries: TillEntry[], total = entries.reduce((sum, entry) => sum + entry.actualHandover, 0)) {
+export type TillDisplay = 'details' | 'topUpNote';
+
+export function tillSummary(entries: TillEntry[], display: TillDisplay = 'details', total = entries.reduce((sum, entry) => sum + entry.actualHandover, 0)) {
   const details: { label: string; amount: number }[] = [];
+  const notes: string[] = [];
   let retained = 0;
   for (const entry of entries) {
     const missing = STANDARD_TILL_RESERVE - entry.openingCash;
     if (!(missing > 0)) continue;
     const label = entry.number ? `ca ${Number(entry.number)}` : 'ca chung';
-    details.push({ label: `Thiếu két đầu ${label}`, amount: missing });
+    if (display === 'details') details.push({ label: `Thiếu két đầu ${label}`, amount: missing });
     // A shift can only replenish the reserve from its own available cash.
     const paid = Math.min(missing, entry.actualHandover);
     if (paid > 0) {
-      details.push({ label: `Bù két ${label}`, amount: paid });
+      if (display === 'topUpNote') {
+        notes.push(`Bù két ${label}: ${paid.toLocaleString('vi-VN')}đ`);
+      } else {
+        details.push({ label: `Bù két ${label}`, amount: paid });
+      }
       retained += paid;
     }
   }
-  return { details, amount: retained > 0 ? total - retained : null };
+  return { details, amount: retained > 0 ? total - retained : null, ...(notes.length ? { note: `(${notes.join(' · ')})` } : {}) };
 }
 
 export function tillRowsHtml(summary?: ReturnType<typeof tillSummary>) {
@@ -33,5 +40,6 @@ export function tillRowsHtml(summary?: ReturnType<typeof tillSummary>) {
   const row = (label: string, amount: number, strong = false) =>
     `<tr class="${strong ? 'strong' : ''}"><td>${label}</td><td class="right" style="white-space:nowrap">${amount.toLocaleString('vi-VN')} đ</td></tr>`;
   return summary.details.map(item => row(item.label, item.amount)).join('') +
-    (summary.amount === null ? '' : row('Tiền bàn giao thực tế', summary.amount, true));
+    (summary.amount === null ? '' : row('Tiền bàn giao thực tế', summary.amount, true)) +
+    (summary.note ? `<tr><td colspan="2" style="text-align:left;white-space:normal">${summary.note}</td></tr>` : '');
 }

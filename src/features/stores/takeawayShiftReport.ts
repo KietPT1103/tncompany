@@ -1,4 +1,5 @@
 import { dailyProductReportHtml, type DailyProductReport } from './dailyProductReport';
+import { isDiscoOne } from './discoGiftPromotion';
 import { closingTillEntry, tillRowsHtml, tillSummary, tracksTillReserve, type TillEntry } from './tillReserve';
 export type TakeawayShiftReport = {
   transferOut?: number;
@@ -16,10 +17,11 @@ const escape = (value: string) => value.replace(/[&<>"']/g, character => ({ '&':
 const row = (label: string, amount: number) => `<tr><td>${label}</td><td>${Number(amount).toLocaleString('vi-VN')} đ</td></tr>`;
 export function closingTill(report: TakeawayShiftReport) {
   if (!tracksTillReserve(report.storeId, report.storeName)) return {};
+  const display = isDiscoOne(report.storeId, report.storeName) ? 'topUpNote' : 'details';
   const number = report.shiftLabel === 'Ca chung' ? null : report.shiftNumber;
   return {
-    shiftTill: tillSummary([closingTillEntry(number, report.openingCash, report.closingCash, report.transferOut)]),
-    dayTill: report.cycle?.tillEntries && tillSummary(report.cycle.tillEntries),
+    shiftTill: tillSummary([closingTillEntry(number, report.openingCash, report.closingCash, report.transferOut)], display),
+    dayTill: report.cycle?.tillEntries && tillSummary(report.cycle.tillEntries, display),
   };
 }
 

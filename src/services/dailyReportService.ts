@@ -2,16 +2,16 @@ import { getAllBills, type Bill } from './billService';
 import { getAllCashVouchers, transferOutForShifts, type CashVoucher } from './cashVoucherService';
 import { getAdjustedShiftHandover, getShiftsForReport, type CashierShift, type ShiftType } from './shiftService';
 
-import { STANDARD_TILL_RESERVE, isBauStore, tillSummary } from '../features/stores/tillReserve';
+import { STANDARD_TILL_RESERVE, isBauStore, tillSummary, type TillDisplay } from '../features/stores/tillReserve';
 
 export function getDailyTillSummary(
-  shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], totalHandover: number
+  shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], totalHandover: number, display: TillDisplay = 'details'
 ) {
   return tillSummary(shifts.map(shift => ({
     number: shift.shiftNumber ?? (shift.shiftType === 'single' ? null : Number(shift.shiftType.slice(6))),
     openingCash: shift.openingCash,
     actualHandover: getAdjustedShiftHandover(shift, bills, vouchers),
-  })), totalHandover);
+  })), display, totalHandover);
 }
 
 export function showsStandardDailyHandover(
