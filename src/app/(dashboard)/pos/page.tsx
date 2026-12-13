@@ -4,7 +4,7 @@ import { DiscoGiftPicker } from "@/features/stores/DiscoGiftPicker";
 import { SelectBox } from "@/components/ui/SelectBox";
 import { discoGiftReceiptItems, getDiscoGiftLines, isDiscoOne, type DiscoGiftChoice } from "@/features/stores/discoGiftPromotion";
 import { shiftHandoverReportHtml } from '@/features/stores/shiftHandoverReport';
-import { getDailyTillSummary, getStandardDailyHandoverBalance, loadDailyReportData, showsStandardDailyHandover } from '@/services/dailyReportService';
+import { getDailyTillSummary, loadDailyReportData } from '@/services/dailyReportService';
 import { closedShiftHandoverHtml } from '@/features/stores/closedShiftHandover';
 import { getDailyPosStock, type DailyPosStock } from "@/services/posDailyStock";
 import { apiRequest as linkedStockRequest } from "@/lib/api";
@@ -296,7 +296,6 @@ export default function CafePosPage() {
   const currentStore = stores.find(store => store.id === storeId);
   const reportStoreName = currentStore?.name;
   const isDiscoStore = isDiscoOne(storeId, reportStoreName);
-  const tillDisplay = isDiscoStore ? 'topUpNote' : 'details';
   const hasDiscoGiftPromotion = isDiscoStore && currentStore?.discoGiftsEnabled !== false;
   const [linkedStock,setLinkedStock]=useState<Record<string,{received:number;quantity:number}>>({});
   useEffect(()=>{let active=true;const load=()=>linkedStockRequest<{items:Array<{posCode:string;received:number;quantity:number}>}>(`/inventory-pos-stock.php?storeId=${encodeURIComponent(storeId)}`).then(data=>{if(active)setLinkedStock(Object.fromEntries(data.items.map(item=>[item.posCode,item])))}).catch(()=>{if(active)setLinkedStock({})});void load();const timer=window.setInterval(load,15000);window.addEventListener('focus',load);window.addEventListener('pos-stock-changed',load);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',load);window.removeEventListener('pos-stock-changed',load)}},[storeId]);
@@ -2697,8 +2696,8 @@ export default function CafePosPage() {
         shiftTill: withTill ? tillSummary([closingTillEntry(
           activeShift.shiftType === "single" ? null : Number(activeShift.shiftType.slice(6)),
           activeShift.openingCash, closingCash, closingResult.transferOut
-        )], tillDisplay) : undefined,
-        dayTill: dayEntries.length ? tillSummary(dayEntries, tillDisplay) : undefined,
+        )]) : undefined,
+        dayTill: dayEntries.length ? tillSummary(dayEntries) : undefined,
       });
 
       await printClosedShift(activeShift.id, printHtmlContent);
@@ -3348,12 +3347,8 @@ export default function CafePosPage() {
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
   const handoverSuffix = dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : "";
   const dailyTill = tracksTillReserve(storeId, reportStoreName)
-    ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover, tillDisplay)
+    ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover)
     : undefined;
-  const showStandardDailyHandover = showsStandardDailyHandover(reportStoreName, dailyReportShift, dailyReportShifts);
-  const standardDailyHandoverBalance = showStandardDailyHandover
-    ? getStandardDailyHandoverBalance(storeId, dailyReportShifts, dailyReportVouchers)
-    : null;
   const dailyTillRevenue = dailyReport
     ? dailyOpeningCash + dailyReport.cashSales + dailyReport.incomeVouchers - dailyReport.expenseVouchers
     : dailyOpeningCash;
@@ -5338,34 +5333,15 @@ export default function CafePosPage() {
                         <div className="flex justify-between"><span>Doanh thu két</span><strong>{formatCurrency(dailyTillRevenue)} đ</strong></div>
                         <div className="flex justify-between"><span>Tiền dư</span><strong className="text-emerald-700">+{formatCurrency(dailyCashSurplus)} đ</strong></div>
                         <div className="flex justify-between border-t pt-2"><span>Tiền bàn giao{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
-                        {dailyTill?.details.map(({ label, amount }, index) => (
-                          <div key={index} className="flex justify-between gap-2 text-sm text-slate-600">
-                            <span>{label}</span>
-                            <span className="whitespace-nowrap">{formatCurrency(amount)} đ</span>
-                          </div>
-                        ))}
-                        {dailyTill?.amount != null && (
+                        {dailyTill && (
                           <div className="flex justify-between gap-2">
                             <span>
                               Tiền bàn giao thực tế{handoverSuffix}
-                              {dailyTill.note && <span className="block text-xs text-slate-600">{dailyTill.note}</span>}
+                              {dailyTill.notes.map((note, index) => (
+                                <span key={index} className="block text-xs text-slate-600">{note}</span>
+                              ))}
                             </span>
                             <strong className="whitespace-nowrap text-emerald-700">{formatCurrency(dailyTill.amount)} đ</strong>
-                          </div>
-                        )}
-                        {showStandardDailyHandover && (
-                          <div className="flex justify-between gap-2">
-                            <span>Tiền bàn giao chuẩn</span>
-                            {standardDailyHandoverBalance === null ? (
-                              <span className="text-right text-slate-600">Chưa đủ số tiền chốt ca</span>
-                            ) : (
-                              <strong className="text-right text-sky-700">
-                                {formatCurrency(Math.max(0, standardDailyHandoverBalance))} đ
-                                {standardDailyHandoverBalance < 0 && (
-                                  <span className="text-rose-700"> ({formatCurrency(standardDailyHandoverBalance)} đ)</span>
-                                )}
-                              </strong>
-                            )}
                           </div>
                         )}
                         <div className="border-t pt-2 flex justify-between"><span>Phiếu thu ({dailyReportVouchers.filter((voucher) => !voucher.isCancelled && voucher.type === "income").length})</span><strong className="text-emerald-700">+{formatCurrency(dailyReport.incomeVouchers)} đ</strong></div>

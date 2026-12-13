@@ -49,18 +49,14 @@ createRoot(document.getElementById('root')).render(<App/>);
      for(const item of [short,final]){
        await printShiftSlip('cart','s',render(item),true,()=>browserPrints++);
        const rows=window.queuedShift.lines;
-       if(storeName==='Disco 1'){
-         const actual=rows.findIndex(r=>r.text==='Tiền bàn giao thực tế');
-         check('Disco 1 note below actual',rows[actual+1]?.text==='(Bù két ca 2: 314.000đ)'&&!rows.some(r=>r.text.startsWith('Thiếu két')));
-       }else{
-         check('Bậu short & replenished',rows.some(r=>r.text==='Thiếu két đầu ca 2'&&r.value==='314.000 đ')&&rows.some(r=>r.text==='Bù két ca 2'&&r.value==='314.000 đ'));
-       }
+       const actual=rows.findIndex(r=>r.text==='Tiền bàn giao thực tế');
+       check(storeName+' note below actual',rows[actual+1]?.text==='(Bù két ca 2: 314.000đ)'&&!rows.some(r=>r.text.startsWith('Thiếu két')));
        check(storeName+' actual',rows.some(r=>r.text==='Tiền bàn giao thực tế'&&r.value==='1.480.000 đ'));
      }
      const noFunds=render({...short,closingCash:686000});
-     check('no fictitious top-up',noFunds.includes('Thiếu két đầu ca 2')===(storeName==='Bậu')&&!noFunds.includes('Tiền bàn giao thực tế'));
+     check('no fictitious top-up',!noFunds.includes('Thiếu két')&&!noFunds.includes('Tiền bàn giao thực tế'));
      check('transfer deducted once',render({...short,transferOut:20000}).includes('1.460.000 đ'));
-     check('other stores untouched',!render({...short,storeName:'Cà Go'}).includes('Thiếu két'));
+     check('other stores untouched',!render({...short,storeName:'Cà Go'}).includes('Tiền bàn giao thực tế'));
    }
  }
  const pre=document.createElement('pre');pre.id='result';pre.textContent=JSON.stringify(checks);document.body.append(pre);
