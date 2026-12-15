@@ -1,5 +1,5 @@
 import { dailyProductReportHtml, type DailyProductReport } from './dailyProductReport';
-import { closingTillEntry, tillRowsHtml, tillSummary, tracksTillReserve, type TillEntry } from './tillReserve';
+import { closingTillEntry, getTillReserve, tillRowsHtml, tillSummary, type TillEntry } from './tillReserve';
 export type TakeawayShiftReport = {
   transferOut?: number;
   dailyProducts?: DailyProductReport | null;
@@ -15,11 +15,12 @@ export type TakeawayShiftReport = {
 const escape = (value: string) => value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
 const row = (label: string, amount: number) => `<tr><td>${label}</td><td>${Number(amount).toLocaleString('vi-VN')} đ</td></tr>`;
 export function closingTill(report: TakeawayShiftReport) {
-  if (!tracksTillReserve(report.storeId, report.storeName)) return {};
+  const reserve = getTillReserve(report.storeId, report.storeName);
+  if (reserve === undefined) return {};
   const number = report.shiftLabel === 'Ca chung' ? null : report.shiftNumber;
   return {
-    shiftTill: tillSummary([closingTillEntry(number, report.openingCash, report.closingCash, report.transferOut)]),
-    dayTill: report.cycle?.tillEntries && tillSummary(report.cycle.tillEntries),
+    shiftTill: tillSummary([closingTillEntry(number, report.openingCash, report.closingCash, report.transferOut)], reserve),
+    dayTill: report.cycle?.tillEntries && tillSummary(report.cycle.tillEntries, reserve),
   };
 }
 

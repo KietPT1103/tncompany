@@ -5,13 +5,13 @@ import { getAdjustedShiftHandover, getShiftsForReport, type CashierShift, type S
 import { tillSummary } from '../features/stores/tillReserve';
 
 export function getDailyTillSummary(
-  shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], totalHandover: number
+  shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], totalHandover: number, reserve: number
 ) {
   return tillSummary(shifts.map(shift => ({
     number: shift.shiftNumber ?? (shift.shiftType === 'single' ? null : Number(shift.shiftType.slice(6))),
     openingCash: shift.openingCash,
     actualHandover: getAdjustedShiftHandover(shift, bills, vouchers),
-  })), totalHandover);
+  })), reserve, totalHandover);
 }
 
 export async function loadDailyReportData(options: {

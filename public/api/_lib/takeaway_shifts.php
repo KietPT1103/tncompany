@@ -146,7 +146,8 @@ function takeaway_shift_owner(array $row,array $user): void
 function shift_tracks_till(string $storeId, string $name): bool
 {
     return (bool)preg_match('/^disco[ _-]*1$/iD', trim($storeId))
-        || (bool)preg_match('/^(?:disco[ _-]*1|bậu|ba\x{0323}\x{0302}u)$/iuD', trim($name));
+        || (bool)preg_match('/^(?:disco[ _-]*1|bậu|ba\x{0323}\x{0302}u)$/iuD', trim($name))
+        || (bool)preg_match('/^(?:(?:quầy|qua\x{0302}\x{0300}y)\s+)?c(?:à|a\x{0300}?)\s*go$/iuD', trim($name));
 }
 
 function takeaway_cycle_totals(PDO $pdo,array $binding, bool $withTill = false): array

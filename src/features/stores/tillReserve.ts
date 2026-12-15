@@ -2,7 +2,13 @@ import { isDiscoOne } from './discoGiftPromotion';
 
 export const STANDARD_TILL_RESERVE = 1_000_000;
 export const isBauStore = (name?: string) => name?.trim().normalize().toLowerCase() === 'bậu';
-export const tracksTillReserve = (id: string, name?: string) => isBauStore(name) || isDiscoOne(id, name);
+const isCaGoStore = (name = '') => /^(?:quầy\s+)?c[aà]\s*go$/i.test(name.trim().normalize());
+export function getTillReserve(id: string, name?: string): number | undefined {
+  if (isBauStore(name) || isDiscoOne(id, name)) return STANDARD_TILL_RESERVE;
+  if (isCaGoStore(name)) return 500_000;
+}
+
+export const tracksTillReserve = (id: string, name?: string) => getTillReserve(id, name) !== undefined;
 
 export type TillEntry = { number: number | null; openingCash: number; actualHandover: number };
 
@@ -10,12 +16,12 @@ export function closingTillEntry(number: number | null, openingCash: number, clo
   return { number, openingCash, actualHandover: Math.max(0, closingCash - openingCash - transferOut) };
 }
 
-export function tillSummary(entries: TillEntry[], total = entries.reduce((sum, entry) => sum + entry.actualHandover, 0)) {
+export function tillSummary(entries: TillEntry[], reserve: number, total = entries.reduce((sum, entry) => sum + entry.actualHandover, 0)) {
   const notes: string[] = [];
   let retained = 0;
   for (const entry of entries) {
     // Only deduct cash actually available in this shift, even when the deficit carries forward.
-    const paid = Math.min(STANDARD_TILL_RESERVE - entry.openingCash, entry.actualHandover);
+    const paid = Math.min(reserve - entry.openingCash, entry.actualHandover);
     if (!(paid > 0)) continue;
     const label = entry.number ? `ca ${Number(entry.number)}` : 'ca chung';
     notes.push(`(Bù két ${label}: ${paid.toLocaleString('vi-VN')}đ)`);

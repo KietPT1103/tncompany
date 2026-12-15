@@ -33,6 +33,7 @@ createRoot(document.getElementById('root')).render(<App/>);
  const store={id:'cart-001', name:'Disco 1', isTakeAway:true, takeawayPrintingEnabled:true};
  check('Disco 1 and Bậu use the enabled bill helper',usesShiftSlipPrinter(store) && usesShiftSlipPrinter({...store,name:'Bậu'}) && !usesShiftSlipPrinter({...store,name:'Bậu 2'}) && !usesShiftSlipPrinter({...store,name:'Disco10'}) && !usesShiftSlipPrinter({...store,name:'Disco2'}) && !usesShiftSlipPrinter({...store,takeawayPrintingEnabled:false}));
  let browserPrints=0;
+ check('Cà Go uses the bill helper when enabled',usesShiftSlipPrinter({...store,name:'Cà Go'}) && !usesShiftSlipPrinter({...store,name:'Cà Go',takeawayPrintingEnabled:false}));
  await printShiftSlip('cart','s',html,true,()=>browserPrints++);
  const job=window.queuedShift;
  check('closing queues only the shift slip',browserPrints===0 && job.action==='shift-slip' && job.shiftId==='s' && job.storeId==='cart' && job.requestId===null);
@@ -42,9 +43,11 @@ createRoot(document.getElementById('root')).render(<App/>);
  check('final report covers business day and real close time',doc.body.textContent.includes('2026-11-12')&&doc.body.textContent.includes('2026-11-13 01:00:00')&&doc.body.textContent.includes('PHIẾU KẾT CA CUỐI NGÀY'));
  check('report prints dynamic slots beyond three',doc.body.textContent.includes('Ca 10')&&doc.body.textContent.includes('Ca 12')&&doc.body.textContent.includes('Ca 11 · Chưa phát sinh'));
  check('print escapes store cashier and notes',!doc.querySelector('script')&&doc.body.textContent.includes('<Xe>')&&doc.body.textContent.includes('A&B'));
- for(const storeName of ['Bậu','Disco 1']){
-   const short={...report,storeName,shiftNumber:2,openingCash:686000,closingCash:2480000,isFinalShift:false,cycle:null};
-   const final={...short,shiftNumber:3,openingCash:1000000,closingCash:1000000,isFinalShift:true,cycle:{...report.cycle,actualHandover:1794000,tillEntries:[{number:2,openingCash:686000,actualHandover:1794000},{number:3,openingCash:1000000,actualHandover:0}]}};
+ for(const storeName of ['Bậu','Disco 1','Cà Go']){
+   const reserve=storeName==='Cà Go'?500000:1000000;
+   const openingCash=reserve-314000;
+   const short={...report,storeName,shiftNumber:2,openingCash,closingCash:openingCash+1794000,isFinalShift:false,cycle:null};
+   const final={...short,shiftNumber:3,openingCash:reserve,closingCash:reserve,isFinalShift:true,cycle:{...report.cycle,actualHandover:1794000,tillEntries:[{number:2,openingCash,actualHandover:1794000},{number:3,openingCash:reserve,actualHandover:0}]}};
    for(const render of [takeawayShiftReportHtml,r=>closedShiftHandoverHtml(r,{drink:0,bakery:0})]){
      for(const item of [short,final]){
        await printShiftSlip('cart','s',render(item),true,()=>browserPrints++);
@@ -53,10 +56,11 @@ createRoot(document.getElementById('root')).render(<App/>);
        check(storeName+' note below actual',rows[actual+1]?.text==='(Bù két ca 2: 314.000đ)'&&!rows.some(r=>r.text.startsWith('Thiếu két')));
        check(storeName+' actual',rows.some(r=>r.text==='Tiền bàn giao thực tế'&&r.value==='1.480.000 đ'));
      }
-     const noFunds=render({...short,closingCash:686000});
+     const noFunds=render({...short,closingCash:openingCash});
      check('no fictitious top-up',!noFunds.includes('Thiếu két')&&!noFunds.includes('Tiền bàn giao thực tế'));
+     check('no top-up when the till is full',!render({...short,openingCash:reserve}).includes('Tiền bàn giao thực tế'));
      check('transfer deducted once',render({...short,transferOut:20000}).includes('1.460.000 đ'));
-     check('other stores untouched',!render({...short,storeName:'Cà Go'}).includes('Tiền bàn giao thực tế'));
+     check('other stores untouched',!render({...short,storeName:'Cà Go 2'}).includes('Tiền bàn giao thực tế'));
    }
  }
  const pre=document.createElement('pre');pre.id='result';pre.textContent=JSON.stringify(checks);document.body.append(pre);

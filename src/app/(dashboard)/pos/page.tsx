@@ -1,4 +1,4 @@
-import { closingTillEntry, tillRowsHtml, tillSummary, tracksTillReserve, type TillEntry } from '@/features/stores/tillReserve';
+import { closingTillEntry, getTillReserve, tillRowsHtml, tillSummary, type TillEntry } from '@/features/stores/tillReserve';
 import { printShiftSlip, usesShiftSlipPrinter } from "@/services/printShiftSlip";
 import { DiscoGiftPicker } from "@/features/stores/DiscoGiftPicker";
 import { SelectBox } from "@/components/ui/SelectBox";
@@ -295,6 +295,7 @@ export default function CafePosPage() {
       : selectedStoreId;
   const currentStore = stores.find(store => store.id === storeId);
   const reportStoreName = currentStore?.name;
+  const tillReserve = getTillReserve(storeId, reportStoreName);
   const isDiscoStore = isDiscoOne(storeId, reportStoreName);
   const hasDiscoGiftPromotion = isDiscoStore && currentStore?.discoGiftsEnabled !== false;
   const [linkedStock,setLinkedStock]=useState<Record<string,{received:number;quantity:number}>>({});
@@ -2585,7 +2586,6 @@ export default function CafePosPage() {
       const reconciledClosingCash = closeShiftSummary.expectedClosingCash;
       let endOfDayHandover: EndOfDayHandover | null = null;
       let endOfDayTransferNotes: string[] = [];
-      const withTill = tracksTillReserve(storeId, reportStoreName);
       const dayEntries: TillEntry[] = [];
       if (activeShift.shiftType === "shift_3") {
         const shiftDate = activeShift.openedAt?.seconds
@@ -2638,7 +2638,7 @@ export default function CafePosPage() {
               shift.id === activeShift.id ? closingCash : shift.closingCash;
             if (shiftClosingCash === null || shiftClosingCash === undefined) return totals;
             const outgoing = transferOutForShifts(dayVouchers, [shift.id]);
-            if (withTill) dayEntries.push(closingTillEntry(Number(shift.shiftType.slice(6)), shift.openingCash, shiftClosingCash, outgoing));
+            if (tillReserve !== undefined) dayEntries.push(closingTillEntry(Number(shift.shiftType.slice(6)), shift.openingCash, shiftClosingCash, outgoing));
             totals[shift.shiftType as Exclude<ShiftType, "single">] +=
               shiftClosingCash - Number(shift.openingCash || 0) - outgoing;
             return totals;
@@ -2693,11 +2693,11 @@ export default function CafePosPage() {
         closeShiftSummary, closeShiftDrinkItems, closeShiftBakeryItems, reconciledClosingCash,
         handoverAmount, diffInfo, endOfDayHandover, endOfDayTransferNotes, finalClosingNote,
         dailyProducts: closingResult.dailyProducts,
-        shiftTill: withTill ? tillSummary([closingTillEntry(
+        shiftTill: tillReserve !== undefined ? tillSummary([closingTillEntry(
           activeShift.shiftType === "single" ? null : Number(activeShift.shiftType.slice(6)),
           activeShift.openingCash, closingCash, closingResult.transferOut
-        )]) : undefined,
-        dayTill: dayEntries.length ? tillSummary(dayEntries) : undefined,
+        )], tillReserve) : undefined,
+        dayTill: tillReserve !== undefined && dayEntries.length ? tillSummary(dayEntries, tillReserve) : undefined,
       });
 
       await printClosedShift(activeShift.id, printHtmlContent);
@@ -3346,8 +3346,8 @@ export default function CafePosPage() {
   );
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
   const handoverSuffix = dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : "";
-  const dailyTill = tracksTillReserve(storeId, reportStoreName)
-    ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover)
+  const dailyTill = tillReserve !== undefined
+    ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover, tillReserve)
     : undefined;
   const dailyTillRevenue = dailyReport
     ? dailyOpeningCash + dailyReport.cashSales + dailyReport.incomeVouchers - dailyReport.expenseVouchers
