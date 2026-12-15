@@ -53,6 +53,59 @@ function paygoogle_write_receipt(array $config,array $entries,array $rows,string
     ]]);
     return array_replace($selected,['checked'=>$checked]);
 }
+function paygoogle_role_templates(array $config,array $rows): array {
+    $code=paypub_col($config['columns']['code']);
+    $role=paypub_col($config['columns']['role']);
+    $prefix=$config['prefix'].'-';
+    $templates=[];
+    foreach($rows as $i=>$row) {
+        $key=trim((string)($row[$code] ?? ''));
+        $label=(string)($row[$role] ?? '');
+        if($i && str_starts_with($key,$prefix) && $key!==$prefix && trim($label)!=='') {
+            $templates[$label]=['role'=>$label,'row'=>$i+1];
+        }
+    }
+    return $templates;
+}
+
+function paygoogle_insert_requests(array $config,array $rows,array $plan,array $choices,array $sheet): array {
+    if(!$choices || count($rows)+count($choices)>5000) throw new InvalidArgumentException('Chọn nhân viên và đảm bảo tab không vượt quá 5000 dòng dữ liệu.');
+    $templates=paygoogle_role_templates($config,$rows);
+    $missing=[];
+    foreach($plan as $item) if($item['status']==='missing') $missing[$item['key']]=$item;
+    $groups=[];
+    foreach($choices as $choice) {
+        $key=$choice['key'] ?? null;
+        $role=$choice['role'] ?? null;
+        if(!is_string($key) || !isset($missing[$key]) || !is_string($role) || !isset($templates[$role])) {
+            throw new InvalidArgumentException('Mã nhân viên bị trùng, đã tồn tại hoặc vai trò không đúng quầy. Hãy xem trước lại.');
+        }
+        $groups[$templates[$role]['row']][]=array_replace($missing[$key],['role'=>$role]);
+        unset($missing[$key]);
+    }
+    // Insert bottom-up so earlier template indices remain valid.
+    krsort($groups,SORT_NUMERIC);
+    $requests=[];
+    $id=$sheet['sheetId'];
+    $range=['sheetId'=>$id,'startColumnIndex'=>0,'endColumnIndex'=>min(702,$sheet['gridProperties']['columnCount'])];
+    foreach($groups as $row=>$items) {
+        $end=$row+count($items);
+        if($row===$sheet['gridProperties']['rowCount']) {
+            $requests[]=['appendDimension'=>['sheetId'=>$id,'dimension'=>'ROWS','length'=>count($items)]];
+        } else {
+            $requests[]=['insertDimension'=>['range'=>['sheetId'=>$id,'dimension'=>'ROWS','startIndex'=>$row,'endIndex'=>$end],'inheritFromBefore'=>true]];
+        }
+        foreach(['PASTE_FORMAT','PASTE_FORMULA'] as $type) {
+            $requests[]=['copyPaste'=>['source'=>$range+['startRowIndex'=>$row-1,'endRowIndex'=>$row],
+                'destination'=>$range+['startRowIndex'=>$row,'endRowIndex'=>$end],'pasteType'=>$type]];
+        }
+        foreach($items as $offset=>$item) {
+            array_push($requests,...paygoogle_employee_cells($config,$id,$item,$row+$offset+1));
+        }
+    }
+    return $requests;
+}
+
 function paygoogle_new_row(array $config,array $item,int $template,int $target,array $rows): void {
     if($template<2 || $target<2 || $template===$target || empty($rows[$template-1]) || array_filter($rows[$target-1] ?? [],fn($v)=>$v!=='' && $v!==null)) throw new InvalidArgumentException('Chọn dòng mẫu có dữ liệu và dòng đích trống, khác dòng mẫu.');
     // Read formulas as well: a formula returning an empty string is not an empty target.
@@ -65,9 +118,19 @@ function paygoogle_new_row(array $config,array $item,int $template,int $target,a
     // Copy formulas across the template, including intermediate base-pay columns.
     // Literal values (personal amounts, names, advances) are never copied.
     $requests=[['copyPaste'=>['source'=>['sheetId'=>$id,'startRowIndex'=>$template-1,'endRowIndex'=>$template,'startColumnIndex'=>0,'endColumnIndex'=>min(702,(int)$sheet['gridProperties']['columnCount'])],'destination'=>['sheetId'=>$id,'startRowIndex'=>$target-1,'endRowIndex'=>$target,'startColumnIndex'=>0,'endColumnIndex'=>min(702,(int)$sheet['gridProperties']['columnCount'])],'pasteType'=>'PASTE_FORMULA']]];
+    array_push($requests,...paygoogle_employee_cells($config,$id,$item,$target));
+    paygoogle_request($config,':batchUpdate','POST',['requests'=>$requests]);
+}
+function paygoogle_employee_cells(array $config,int $id,array $item,int $target): array {
+    $requests=[];
     // Never inherit a personal advance from the template's net formula.
     $values=['code'=>$item['key'],'name'=>$item['name'],'role'=>$item['role'],'hours'=>$item['hours'],'weekend'=>$item['weekend']];
     foreach($values as $key=>$value) $requests[]=['updateCells'=>['start'=>['sheetId'=>$id,'rowIndex'=>$target-1,'columnIndex'=>paypub_col($config['columns'][$key])],'rows'=>[['values'=>[['userEnteredValue'=>is_numeric($value) && in_array($key,['hours','weekend'],true)?['numberValue'=>(float)$value]:['stringValue'=>(string)$value]]]]],'fields'=>'userEnteredValue']];
     $requests[]=['updateCells'=>['start'=>['sheetId'=>$id,'rowIndex'=>$target-1,'columnIndex'=>paypub_col($config['columns']['net'])],'rows'=>[['values'=>[['userEnteredValue'=>['formulaValue'=>'='.$config['columns']['total'].$target]]]]],'fields'=>'userEnteredValue']];
-    paygoogle_request($config,':batchUpdate','POST',['requests'=>$requests]);
+    if(!empty($config['columns']['receipt'])) {
+        $requests[]=['updateCells'=>['range'=>['sheetId'=>$id,'startRowIndex'=>$target-1,'endRowIndex'=>$target,
+            'startColumnIndex'=>paypub_col($config['columns']['receipt']),'endColumnIndex'=>paypub_col($config['columns']['receipt'])+1],
+            'fields'=>'userEnteredValue']];
+    }
+    return $requests;
 }

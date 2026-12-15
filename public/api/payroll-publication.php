@@ -83,7 +83,18 @@ try {
     }
     $rows=paygoogle_rows($config); $plan=paypub_plan($entries,$rows,$config);
     if($action==='check') respond_ok(['connected'=>true,'rowCount'=>count($rows)]);
-    if($action==='preview') respond_ok(['items'=>$plan]);
+    if($action==='preview') respond_ok(['items'=>$plan,'templates'=>array_values(paygoogle_role_templates($config,$rows))]);
+    if($action==='add' && isset($body['choices'])) {
+        if(!is_array($body['choices'])) throw new InvalidArgumentException('Danh sách không hợp lệ.');
+        $meta=paygoogle_request($config,'?fields=sheets.properties');
+        $sheet=null;
+        foreach($meta['sheets'] ?? [] as $candidate) if($candidate['properties']['title']===$config['tab']) $sheet=$candidate['properties'];
+        if(!$sheet) throw new InvalidArgumentException('Không tìm thấy tab bảng lương.');
+        $requests=paygoogle_insert_requests($config,$rows,$plan,$body['choices'],$sheet);
+        db()->prepare('UPDATE payroll_publications SET fingerprint=NULL,reconciliation_json=NULL WHERE payroll_id=?')->execute([$id]);
+        paygoogle_request($config,':batchUpdate','POST',['requests'=>$requests]);
+        respond_ok(['added'=>count($body['choices'])]);
+    }
     if($action==='add') {
         $selected=null; foreach($plan as $item) if($item['key']===($body['key'] ?? '') && $item['status']==='missing') $selected=$item;
         if(!$selected) throw new InvalidArgumentException('Nhân viên đã tồn tại hoặc mã không hợp lệ.');
