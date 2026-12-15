@@ -1,8 +1,9 @@
 import { apiRequest } from '@/lib/api';
+import { tracksTillReserve } from '../features/stores/tillReserve';
 
 export function usesShiftSlipPrinter(store?: { id: string; name: string; isTakeAway?: boolean; takeawayPrintingEnabled?: boolean }) {
   return Boolean(store?.isTakeAway && store.takeawayPrintingEnabled &&
-    [store.id, store.name].some(value => /^disco[ _-]*1$/i.test(value.trim())));
+    tracksTillReserve(store.id, store.name));
 }
 
 export async function printShiftSlip(storeId: string, shiftId: string, html: string, queued: boolean, browserPrint: (html: string) => void, reprint = false) {

@@ -1363,6 +1363,7 @@ if ($method === 'PATCH' && $resource === 'shifts') {
         respond_error('Tiền mặt cuối ca không hợp lệ.', 422);
     }
     shift_report_products_schema(db());
+    $withTill = shift_tracks_till($posStoreId, stores_find(db(), $posStoreId)['name'] ?? '');
     db()->beginTransaction();
     try {
         $shift = shift_management_find(db(), $posStoreId, $id, true);
@@ -1377,6 +1378,7 @@ if ($method === 'PATCH' && $resource === 'shifts') {
         $closedShift = shift_management_find(db(),$posStoreId,$id);
         $dailyProducts = shift_report_products(db(),$posStoreId,substr($closedShift['opened_at'],0,10),$closedShift['closed_at']);
         shift_report_products_save(db(),$posStoreId,$id,$dailyProducts);
+        $transferOut = $withTill ? cash_transfers_outgoing(db(), $posStoreId, $id) : null;
         db()->commit();
     } catch (ShiftManagementError $error) {
         if (db()->inTransaction()) db()->rollBack();
@@ -1387,7 +1389,7 @@ if ($method === 'PATCH' && $resource === 'shifts') {
     }
     revsheet_queue_closed_shift(db(),$posStoreId,$id);
     realtime_publish($posStoreId,'shifts-updated',['id'=>$id,'action'=>'closed']);
-    respond_ok(['updated'=>true,'dailyProducts'=>$dailyProducts]);
+    respond_ok(['updated'=>true,'dailyProducts'=>$dailyProducts] + ($transferOut === null ? [] : ['transferOut'=>$transferOut]));
 }
 
 if ($method === 'GET' && $resource === 'live-orders') {

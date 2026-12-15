@@ -1,5 +1,5 @@
 import { shiftHandoverReportHtml, type EndOfDayHandover } from './shiftHandoverReport';
-import type { TakeawayShiftReport } from './takeawayShiftReport';
+import { closingTill, type TakeawayShiftReport } from './takeawayShiftReport';
 
 export function closedShiftHandoverHtml(report: TakeawayShiftReport, items: {drink: number; bakery: number}): string {
   const summary = report.summary;
@@ -17,6 +17,7 @@ export function closedShiftHandoverHtml(report: TakeawayShiftReport, items: {dri
   });
   const dateText = (value: string) => new Date(value.replace(' ', 'T') + '+07:00').toLocaleString('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh'});
   return shiftHandoverReportHtml({
+    ...closingTill(report),
     storeId: report.storeId, shiftLabel: report.shiftLabel || `Ca ${report.shiftNumber}`,
     activeShift: {cashierName: report.cashierName, openingCash: report.openingCash},
     openedAtText: dateText(report.openedAt), closedAtText: dateText(report.closedAt),

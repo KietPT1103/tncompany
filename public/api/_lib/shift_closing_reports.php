@@ -27,7 +27,10 @@ function shift_closing_report(PDO $pdo, string $storeId, string $shiftId, array 
         'shiftLabel' => $shift['shift_type'] === 'single' ? 'Ca chung' : 'Ca '.$number,
         'dailyProducts' => shift_report_products_saved($pdo,$storeId,$shiftId),
     ];
+    $withTill = shift_tracks_till($storeId, $report['storeName']);
+    if ($withTill) $report['transferOut'] = cash_transfers_outgoing($pdo, $storeId, $shiftId);
     if ($shift['shift_type'] === 'shift_3' && !$binding) {
+        $entries = [];
         $nextDay = (new DateTimeImmutable($report['businessDate']))->modify('+1 day')->format('Y-m-d 00:00:00');
         $query = $pdo->prepare("SELECT * FROM cashier_shifts WHERE store_id=? AND opened_at>=? AND opened_at<? AND opened_at<=? AND status='closed' AND shift_type IN ('shift_1','shift_2','shift_3') ORDER BY opened_at,id");
         $query->execute([$storeId, $report['businessDate'].' 00:00:00', $nextDay, $shift['closed_at']]);
@@ -42,11 +45,13 @@ function shift_closing_report(PDO $pdo, string $storeId, string $shiftId, array 
             $totals['actualHandover'] += $actual;
             $totals['expectedHandover'] += max(0.0, $summary['cashSales'] + $summary['incomeVouchers'] - $summary['expenseVouchers'] - $outgoing);
             $slot = (int)substr($row['shift_type'], 6);
+            if ($withTill) $entries[] = ['number'=>$slot, 'openingCash'=>(float)$row['opening_cash'], 'actualHandover'=>$actual];
             $slots[$slot]['worked'] = true;
             $slots[$slot]['actualHandover'] += $actual;
         }
         $report['isFinalShift'] = true;
         $report['cycle'] = $totals + ['shifts'=>array_values($slots), 'difference'=>$totals['actualHandover']-$totals['expectedHandover']];
+        if ($withTill) $report['cycle']['tillEntries'] = $entries;
     }
     return $report;
 }

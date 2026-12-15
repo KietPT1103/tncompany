@@ -50,7 +50,13 @@ takeaway_shift_close($p,'cart',$id2,['role'=>'user','id'=>'u2'],closing($p,$id2,
 $third=takeaway_shift_open($p,'cart','u3','Three',$input,'2026-11-12 23:54:00');
 takeaway_shift_close($p,'cart',$third['item']['id'],['role'=>'user','id'=>'u3'],closing($p,$third['item']['id'],100),'2026-11-12 23:55:00');
 $final=takeaway_shift_open($p,'cart','u4','Four',$input,'2026-11-12 23:56:00');$id4=$final['item']['id'];
+check(!isset($closed1['report']['transferOut']), 'Unrelated stores keep their original report');
+check(shift_tracks_till('cart','Disco 1') && !shift_tracks_till('cart','Disco 10') && !shift_tracks_till('cart','Bậu 2'), 'Only exact reserve stores');
+check(shift_tracks_till('cart',' CÀ GO ') && shift_tracks_till('cart','Quầy Cago') && shift_tracks_till('cart',"Ca\u{0300} Go") && !shift_tracks_till('cart','Cà Go 2'), 'Cà Go reserve and print eligibility');
+$p->exec("UPDATE stores SET name='Bậu' WHERE id='cart'");
 $last=takeaway_shift_close($p,'cart',$id4,['role'=>'user','id'=>'u4'],closing($p,$id4,100),'2026-11-13 01:20:00');
+$p->exec("UPDATE stores SET name='Xe' WHERE id='cart'");
+check($last['report']['cycle']['tillEntries'][0] === ['number'=>1, 'openingCash'=>100.0, 'actualHandover'=>200.0], 'Final snapshot includes prior till sessions');
 check($last['report']['cycle']['totalSales']===500.0 && count($last['report']['cycle']['shifts'])===4, 'Final report includes all configured slots');
 check($last['report']['businessDate']==='2026-11-12', 'Final report retains first-slot business date');
 $p->exec("UPDATE bills SET total=9999 WHERE id='before'");

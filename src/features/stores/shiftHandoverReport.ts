@@ -1,4 +1,5 @@
 import { dailyProductReportHtml, type DailyProductReport } from './dailyProductReport';
+import { tillRowsHtml, type tillSummary } from './tillReserve';
 type Summary = { cashSales: number; transferSales: number; totalSales: number; incomeVouchers: number; expenseVouchers: number };
 export type EndOfDayHandover = Summary & {
   shifts: Record<'shift_1' | 'shift_2' | 'shift_3', number>;
@@ -10,7 +11,9 @@ const formatCurrency = (value: number) => Number(value || 0).toLocaleString('vi-
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]!));
 export function shiftHandoverReportHtml({storeId, shiftLabel, activeShift, openedAtText, closedAtText,
   closeShiftSummary, closeShiftDrinkItems, closeShiftBakeryItems, reconciledClosingCash, handoverAmount,
-  diffInfo, endOfDayHandover, endOfDayTransferNotes, finalClosingNote, dailyProducts}: {
+  diffInfo, endOfDayHandover, endOfDayTransferNotes, finalClosingNote, dailyProducts, shiftTill, dayTill}: {
+  shiftTill?: ReturnType<typeof tillSummary>;
+  dayTill?: ReturnType<typeof tillSummary>;
   dailyProducts?: DailyProductReport | null;
   storeId: string; shiftLabel: string; activeShift: {cashierName: string; openingCash: number};
   openedAtText: string; closedAtText: string; closeShiftSummary: Summary;
@@ -36,7 +39,8 @@ export function shiftHandoverReportHtml({storeId, shiftLabel, activeShift, opene
               <tr><td>Ca 1</td><td class="right">${formatCurrency(endOfDayHandover.shifts.shift_1)} đ</td></tr>
               <tr><td>Ca 2</td><td class="right">${formatCurrency(endOfDayHandover.shifts.shift_2)} đ</td></tr>
               <tr><td>Ca 3</td><td class="right">${formatCurrency(endOfDayHandover.shifts.shift_3)} đ</td></tr>
-              <tr class="total"><td>Tổng thực tế cả ngày</td><td class="right">${formatCurrency(endOfDayHandover.total)} đ</td></tr>
+              <tr class="total"><td>${dayTill?.amount != null ? 'Tổng trước bù két' : 'Tổng thực tế cả ngày'}</td><td class="right">${formatCurrency(endOfDayHandover.total)} đ</td></tr>
+              ${tillRowsHtml(dayTill)}
             </table>
             ${endOfDayTransferNotes.map(note => `<p style="font-size:10px">${escapeHtml(note)}</p>`).join("")}
           </div>`
@@ -120,9 +124,10 @@ export function shiftHandoverReportHtml({storeId, shiftLabel, activeShift, opene
               <tr><td>Doanh thu két</td><td class="right">${formatCurrency(
                 reconciledClosingCash
               )} đ</td></tr>
-              <tr class="strong"><td>Bàn giao thực tế</td><td class="right">${formatCurrency(
+              <tr class="strong"><td>${shiftTill?.amount != null ? 'Bàn giao dự kiến' : 'Bàn giao thực tế'}</td><td class="right">${formatCurrency(
                 handoverAmount
               )} đ</td></tr>
+              ${tillRowsHtml(shiftTill)}
               <tr><td>Chênh lệch (${diffInfo.label})</td><td class="right">${formatCurrency(
                 diffInfo.amount
               )} đ</td></tr>

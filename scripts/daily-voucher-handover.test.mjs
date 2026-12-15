@@ -35,9 +35,39 @@ await overview.loadOverviewShiftRevenue({storeId: 'cafe', startDate, endDate});
 assert.equal(voucherCalls, 1);
 console.log('PASS vouchers follow shifts and nonnegative per-shift handover');
 
+const till = await load('src/features/stores/tillReserve.ts');
 const daily = await load('src/services/dailyReportService.ts');
+{
+  const first = { id: '1', shiftType: 'shift_1', status: 'closed', openingCash: 1686000, closingCash: 1372000 };
+  const second = { id: '2', shiftType: 'shift_2', shiftNumber: 2, status: 'closed', openingCash: 686000, closingCash: 2480000 };
+  const third = { id: '3', shiftType: 'shift_3', shiftNumber: 3, status: 'closed', openingCash: 1000000, closingCash: 1000000 };
+  const actual = (shifts, bills = [], vouchers = []) => daily.getDailyTillSummary(
+    shifts, bills, vouchers, service.getDailyAdjustedHandover(shifts, bills, vouchers, true), till.STANDARD_TILL_RESERVE
+  );
+  assert.equal(actual([first, third]), undefined);
+  const noTopUp = { ...first, openingCash: 990000, closingCash: 990000 };
+  assert.equal(actual([noTopUp]), undefined);
+  assert.equal(actual([noTopUp, { ...third, closingCash: 1500000 }]), undefined);
+  assert.equal(actual([{ ...second, status: 'open' }]), undefined);
+  const expected = { amount: 1480000, notes: ['(Bù két ca 2: 314.000đ)'] };
+  assert.deepEqual(actual([noTopUp, second]), expected);
+  assert.deepEqual(actual([second]), expected);
+  assert.deepEqual(actual([first, second, third]), expected);
+  assert.deepEqual(actual([{ ...second, status: 'open' }], [{ shiftId: '2', total: 1885000 }],
+    [{ shiftId: '2', type: 'expense', amount: 91000 }]), expected);
+  const partial = { ...second, closingCash: 800000 };
+  assert.equal(actual([partial]).amount, 0);
+  assert.deepEqual(actual([partial, { ...third, openingCash: 800000, closingCash: 1200000 }]), {
+    amount: 200000,
+    notes: ['(Bù két ca 2: 114.000đ)', '(Bù két ca 3: 200.000đ)'],
+  });
+}
+const requestedShiftTypes = new Set();
 globalThis.dailyRequest = async (resource, options, params) => {
-  if (resource === 'shifts') return {items: params.shiftType === 'shift_1' ? [{id: 'today'}] : []};
+  if (resource === 'shifts') {
+    requestedShiftTypes.add(params.shiftType);
+    return {items: params.shiftType === 'shift_1' ? [{id: 'today'}] : []};
+  }
   if (params.shiftIds) {
     assert.equal(params.shiftIds, 'today');
     assert.equal(params.startDate, undefined, 'Include the selected shift past midnight');
@@ -54,42 +84,39 @@ globalThis.dailyRequest = async (resource, options, params) => {
   ]};
 };
 for (const shiftType of ['all', 'shift_1']) {
+  requestedShiftTypes.clear();
   const result = await daily.loadDailyReportData({storeId: 'cafe', startDate, endDate, shiftType});
+  assert.deepEqual(requestedShiftTypes, new Set(shiftType === 'all'
+    ? ['shift_1', 'shift_2', 'shift_3', 'single'] : [shiftType]));
   assert.deepEqual(result.bills.map(bill => bill.id), ['bills-after-midnight']);
   assert.deepEqual(result.vouchers.map(voucher => voucher.id), ['vouchers-after-midnight']);
 }
 console.log('PASS daily report excludes previous-day shifts and includes selected shifts beyond midnight');
 
-for (const name of ['Bậu', ' BẬU ', 'Ba\u0323\u0302u']) {
-  assert.equal(daily.showsStandardDailyHandover(name, 'all'), true, name);
-  assert.equal(daily.showsStandardDailyHandover(name, 'shift_3'), false, name);
+for (const name of ['Bậu', ' BẬU ', 'Bậu'.normalize('NFD'), 'Disco 1', 'Disco1', ' CÀ GO ', 'Cà Go'.normalize('NFD'), 'Quầy Cago']) {
+  assert.equal(till.tracksTillReserve('cart', name), true, name);
 }
-for (const name of ['Bậu 2', 'Disco 1', 'Disco1', 'Cà Go', 'Cà phê', 'Tiệm Lẩu', 'Farm', 'Tiệm bánh', undefined]) {
-  assert.equal(daily.showsStandardDailyHandover(name, 'all'), false, name);
+for (const name of ['Bậu 2', 'Disco 10', 'Cà Go 2', 'Cà phê', 'Tiệm Lẩu', 'Farm', undefined]) {
+  assert.equal(till.tracksTillReserve('cart', name), false, name);
 }
-
-const storeId = 'store-bau';
-const shift = (number, openingCash, closingCash) => ({
-  id: `s${number}`, storeId, shiftType: `shift_${number}`, status: 'closed',
-  openedAt: { seconds: number * 10 }, openingCash, closingCash,
-});
-const firstShift = shift(1, 1_000_000, 1_400_000);
-const secondShift = shift(2, 1_000_000, 1_409_000);
-const finalShift = shift(3, 1_000_000, 1_750_000);
-const otherStoreShift = { ...finalShift, id: 'other', storeId: 'store-other' };
-const calculate = (shifts, vouchers = []) => daily.getStandardDailyHandoverBalance(storeId, shifts, vouchers);
-assert.equal(calculate([finalShift, secondShift, otherStoreShift, firstShift]), 1_559_000);
-assert.equal(calculate([shift(1, 1_000_000, 1_279_000), shift(2, 1_518_000, 1_239_000), shift(3, 1_000_000, 888_000)]), -112_000);
-assert.equal(calculate([shift(1, 888_000, 900_000), shift(3, 1_000_000, 1_100_000)]), 0);
-assert.equal(calculate([otherStoreShift]), null);
-assert.equal(calculate([firstShift, secondShift]), null);
-assert.equal(calculate([firstShift, finalShift, { ...secondShift, status: 'open' }]), null);
-assert.equal(calculate([firstShift, { ...finalShift, closingCash: null }]), null);
-assert.equal(calculate([
-  { ...firstShift, businessCycleId: 'cycle', isFinalShift: false },
-  { ...secondShift, businessCycleId: 'cycle', isFinalShift: true },
-]), 809_000);
-const transfer = { type: 'income', sourceShiftId: firstShift.id, shiftId: finalShift.id, amount: 200_000 };
-assert.equal(calculate([firstShift, secondShift, finalShift], [transfer]), 1_359_000);
-assert.equal(calculate([firstShift, secondShift, finalShift], [{ ...transfer, isCancelled: true }]), 1_559_000);
-console.log('PASS standard daily handover counts every closed shift and keeps one till reserve');
+const bau = [
+  { id: 'a', shiftType: 'shift_1', openingCash: 1000000, closingCash: 1000000, status: 'closed' },
+  { id: 'b', shiftType: 'shift_2', openingCash: 874000, closingCash: 973000, status: 'closed' },
+  { id: 'c', shiftType: 'shift_3', openingCash: 973000, closingCash: 1015000, status: 'closed' },
+];
+const total = service.getDailyAdjustedHandover(bau, [], [], true);
+assert.equal(total, 141000);
+const bauSummary = daily.getDailyTillSummary(bau, [], [], total, till.getTillReserve('cart', 'Bậu'));
+assert.deepEqual(bauSummary, { amount: 15000, notes: ['(Bù két ca 2: 99.000đ)', '(Bù két ca 3: 27.000đ)'] });
+assert.equal(till.tillRowsHtml(undefined), '');
+assert.equal(till.tillRowsHtml(bauSummary).match(/<tr/g).length, 3);
+const transfer = { type: 'income', sourceShiftId: 'c', shiftId: 'a', amount: 5000 };
+assert.equal(daily.getDailyTillSummary(bau, [], [transfer], service.getDailyAdjustedHandover(bau, [], [transfer], true), till.getTillReserve('cart', 'Bậu')).amount, 10000);
+const caGoReserve = till.getTillReserve('cart', 'Cà Go');
+assert.equal(caGoReserve, 500000);
+assert.equal(till.getTillReserve('cart', 'Disco 1'), 1000000);
+assert.equal(till.getTillReserve('disco_1', 'Cà Go'), 1000000);
+const caGo = [{id: 'b', shiftType: 'shift_2', openingCash: 386000, closingCash: 800000, status: 'closed'}];
+assert.deepEqual(daily.getDailyTillSummary(caGo, [], [], 414000, caGoReserve), {amount: 300000, notes: ['(Bù két ca 2: 114.000đ)']});
+assert.equal(daily.getDailyTillSummary(bau, [], [], total, caGoReserve), undefined);
+console.log('PASS Bậu, Disco 1 and Cà Go show only actual top-ups, one note per shift');
