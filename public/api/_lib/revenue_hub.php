@@ -181,8 +181,9 @@ function revenue_mo(string $from, string $to, string $store = 'all'): array
 {
     revenue_dates($from, $to);
     $base = rtrim(trim((string)getenv('REVENUE_MO_URL')), '/');
-    $key = trim((string)getenv('REVENUE_MO_KEY'));
-    if ($base === '' || strlen($key) < 32) throw new LogicException('MoHomestay chưa kết nối.');
+    $branch = $store === 'branch-2' ? 2 : 1;
+    $key = trim((string)getenv($branch === 2 ? 'REVENUE_MO_BRANCH2_KEY' : 'REVENUE_MO_KEY'));
+    if ($base === '' || strlen($key) < 32) throw new LogicException("Mơ $branch chưa được cấu hình kết nối doanh thu.");
     $url = parse_url($base);
     $local = in_array($url['host'] ?? '', ['127.0.0.1', 'localhost'], true)
         && strtolower((string)getenv('APP_ENV')) === 'local';
@@ -190,7 +191,6 @@ function revenue_mo(string $from, string $to, string $store = 'all'): array
         || (($url['scheme'] ?? '') !== 'https' && !($local && ($url['scheme'] ?? '') === 'http'))) {
         throw new LogicException('Cấu hình MoHomestay không hợp lệ.');
     }
-    $branch = $store === 'branch-2' ? 2 : 1;
     $prefix = $branch === 2 ? '/chi-nhanh/2' : '';
     $handle = curl_init($base . $prefix . '/api/integration/revenue?' . http_build_query(['from' => $from, 'to' => $to]));
     curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 3,
@@ -199,6 +199,9 @@ function revenue_mo(string $from, string $to, string $store = 'all'): array
     $body = curl_exec($handle);
     $status = (int)curl_getinfo($handle, CURLINFO_HTTP_CODE);
     curl_close($handle);
+    if ($status === 401 || $status === 403) {
+        throw new LogicException("Mơ $branch từ chối kết nối. Vui lòng kiểm tra khóa doanh thu của chi nhánh.");
+    }
     $result = is_string($body) ? json_decode($body, true) : null;
     if ($status !== 200 || !is_array($result) || ($result['version'] ?? null) !== 1
         || ($result['branchId'] ?? 1) !== $branch

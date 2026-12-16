@@ -30,10 +30,12 @@ TN PHP environment:
 ```
 REVENUE_MO_URL=https://your-mohomestay-host
 REVENUE_MO_KEY=<same random secret of at least 32 characters>
+REVENUE_MO_BRANCH2_KEY=<separate branch 2 secret of at least 32 characters>
 ```
 MoHomestay `.env`:
 ```
 REVENUE_INTEGRATION_KEY=<same random secret of at least 32 characters>
+BRANCH2_REVENUE_INTEGRATION_KEY=<same branch 2 secret as REVENUE_MO_BRANCH2_KEY>
 ```
 Generate a secret with `php -r "echo bin2hex(random_bytes(32));"`. Store it privately on both servers. Do not put it in source control, query parameters or frontend code. Empty/unconfigured keys fail closed. HTTPS is required; HTTP loopback is supported only with TN APP_ENV=local. The new Mo endpoint is GET `/api/integration/revenue?from=YYYY-MM-DD&to=YYYY-MM-DD`, authenticated with `X-Revenue-Key`.
 
