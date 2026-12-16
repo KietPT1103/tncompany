@@ -50,4 +50,7 @@ revenue_access_revoke_counter($p, 'tnservice', 'a');
 counter_check(!revenue_access_valid($p, $newToken), 'Revoking counter revokes link sessions');
 try { revenue_access_unlock_link($p, $replacement, 'revoked-link', 1000); throw new Exception('Revoked link accepted'); }
 catch (RuntimeException $e) { counter_check($e->getCode() === 403, 'Revoked link denied'); }
+$mo2 = revenue_access_generate_counter($p, 'mohomestay', 'branch-2', null, true);
+$token2 = revenue_access_unlock_link($p, $mo2, 'mo2-link', 1000);
+counter_check(revenue_access_filter($p, $token2, 'mohomestay', 'all') === ['mohomestay', 'branch-2'], 'Branch 2 link stays scoped');
 echo "Revenue counter access: PASS\n";

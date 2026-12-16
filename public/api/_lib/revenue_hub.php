@@ -173,11 +173,11 @@ function revenue_providers(): array
             $report['cashflow'] = revenue_cashflow($pdo, $from, $to, $storeIds);
             return $report;
         },
-        'mohomestay' => static fn(PDO $pdo, string $from, string $to, string $store): array => revenue_mo($from, $to),
+        'mohomestay' => static fn(PDO $pdo, string $from, string $to, string $store): array => revenue_mo($from, $to, $store),
     ];
 }
 
-function revenue_mo(string $from, string $to): array
+function revenue_mo(string $from, string $to, string $store = 'all'): array
 {
     revenue_dates($from, $to);
     $base = rtrim(trim((string)getenv('REVENUE_MO_URL')), '/');
@@ -190,7 +190,9 @@ function revenue_mo(string $from, string $to): array
         || (($url['scheme'] ?? '') !== 'https' && !($local && ($url['scheme'] ?? '') === 'http'))) {
         throw new LogicException('Cấu hình MoHomestay không hợp lệ.');
     }
-    $handle = curl_init($base . '/api/integration/revenue?' . http_build_query(['from' => $from, 'to' => $to]));
+    $branch = $store === 'branch-2' ? 2 : 1;
+    $prefix = $branch === 2 ? '/chi-nhanh/2' : '';
+    $handle = curl_init($base . $prefix . '/api/integration/revenue?' . http_build_query(['from' => $from, 'to' => $to]));
     curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 3,
         CURLOPT_TIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_HTTPHEADER => ['Accept: application/json', 'X-Revenue-Key: ' . $key]]);
@@ -199,6 +201,7 @@ function revenue_mo(string $from, string $to): array
     curl_close($handle);
     $result = is_string($body) ? json_decode($body, true) : null;
     if ($status !== 200 || !is_array($result) || ($result['version'] ?? null) !== 1
+        || ($result['branchId'] ?? 1) !== $branch
         || ($result['source'] ?? '') !== 'mohomestay' || ($result['from'] ?? '') !== $from
         || ($result['to'] ?? '') !== $to || !is_array($result['totals'] ?? null) || !is_array($result['days'] ?? null)) {
         throw new RuntimeException('Chưa tải được MoHomestay.');

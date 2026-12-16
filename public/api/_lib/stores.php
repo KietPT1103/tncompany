@@ -12,7 +12,7 @@ function stores_ensure_schema(PDO $pdo): void
     $columns = $sqlite
         ? array_column($pdo->query('PRAGMA table_info(stores)')->fetchAll(PDO::FETCH_ASSOC), 'name')
         : $pdo->query('SHOW COLUMNS FROM stores')->fetchAll(PDO::FETCH_COLUMN);
-    foreach (['address'=>"VARCHAR(500) NOT NULL DEFAULT ''", 'show_in_switcher'=>'TINYINT NOT NULL DEFAULT 1', 'show_in_revenue'=>'TINYINT NOT NULL DEFAULT 0', 'is_take_away'=>'TINYINT NOT NULL DEFAULT 0', 'takeaway_printing_enabled'=>'TINYINT NOT NULL DEFAULT 0', 'is_active'=>'TINYINT NOT NULL DEFAULT 1', 'deleted_at'=>'DATETIME NULL'] as $name=>$definition) {
+    foreach (['address'=>"VARCHAR(500) NOT NULL DEFAULT ''", 'show_in_switcher'=>'TINYINT NOT NULL DEFAULT 1', 'show_deleted_in_switcher'=>'TINYINT NOT NULL DEFAULT 0', 'show_in_revenue'=>'TINYINT NOT NULL DEFAULT 0', 'is_take_away'=>'TINYINT NOT NULL DEFAULT 0', 'takeaway_printing_enabled'=>'TINYINT NOT NULL DEFAULT 0', 'is_active'=>'TINYINT NOT NULL DEFAULT 1', 'deleted_at'=>'DATETIME NULL'] as $name=>$definition) {
         if (in_array($name, $columns, true)) continue;
         try {
             $pdo->exec("ALTER TABLE stores ADD COLUMN $name $definition");
@@ -31,7 +31,11 @@ function stores_ensure_schema(PDO $pdo): void
 
 function stores_map(array $row): array
 {
-    return ['shiftReportProducts'=>json_decode($row['shift_report_products_json'] ?? '[]', true) ?: [], 'showInSwitcher'=>(bool)($row['show_in_switcher']??true), 'showInRevenue'=>(bool)($row['show_in_revenue']??false), 'id'=>(string)$row['id'], 'name'=>(string)$row['name'], 'address'=>(string)$row['address'],
+    // Legacy rows inherited show_in_switcher=1 even when already deleted.
+    $visible = $row['deleted_at'] !== null
+        ? (bool)($row['show_deleted_in_switcher'] ?? false)
+        : (bool)($row['show_in_switcher'] ?? true);
+    return ['shiftReportProducts'=>json_decode($row['shift_report_products_json'] ?? '[]', true) ?: [], 'showInSwitcher'=>$visible, 'showInRevenue'=>(bool)($row['show_in_revenue']??false), 'id'=>(string)$row['id'], 'name'=>(string)$row['name'], 'address'=>(string)$row['address'],
         'takeawayShiftEnabled'=>(bool)($row['takeaway_shift_enabled']??false), 'takeawayShiftCount'=>(int)($row['takeaway_shift_count']??1), 'takeawayFinalShift'=>(int)($row['takeaway_final_shift']??1),
         'discoGiftsEnabled'=>disco_gifts_store($row) && (bool)($row['disco_gifts_enabled'] ?? true),
         'takeawayPrintingEnabled'=>(bool)$row['takeaway_printing_enabled'], 'isTakeAway'=>(bool)$row['is_take_away'], 'isActive'=>(bool)$row['is_active'], 'deletedAt'=>$row['deleted_at']];
@@ -96,7 +100,7 @@ function stores_save(PDO $pdo, array $user, ?string $id, array $input): array
     $old = $id !== null ? stores_find($pdo,$id) : null;
     if ($old && $old['deletedAt'] !== null && array_keys($input) === ['showInSwitcher']) {
         if (!is_bool($input['showInSwitcher'])) throw new DomainException('Trạng thái hiển thị quầy không hợp lệ.',422);
-        $pdo->prepare('UPDATE stores SET show_in_switcher=?,updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([(int)$input['showInSwitcher'],$id]);
+        $pdo->prepare('UPDATE stores SET show_deleted_in_switcher=?,updated_at=CURRENT_TIMESTAMP WHERE id=?')->execute([(int)$input['showInSwitcher'],$id]);
         $saved = stores_find($pdo,$id);
         if ($ownsTransaction) $pdo->commit();
         return $saved;
@@ -192,5 +196,5 @@ function stores_delete(PDO $pdo, array $user, string $id): void
     stores_require_admin($user);
     $old = stores_find($pdo,$id);
     if (!$old || $old['deletedAt'] !== null) throw new DomainException('Quầy không tồn tại.',404);
-    $pdo->prepare('UPDATE stores SET deleted_at=CURRENT_TIMESTAMP,is_active=0,updated_at=CURRENT_TIMESTAMP WHERE id=? AND deleted_at IS NULL')->execute([$id]);
+    $pdo->prepare('UPDATE stores SET deleted_at=CURRENT_TIMESTAMP,show_deleted_in_switcher=0,is_active=0,updated_at=CURRENT_TIMESTAMP WHERE id=? AND deleted_at IS NULL')->execute([$id]);
 }

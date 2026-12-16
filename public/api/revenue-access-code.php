@@ -15,7 +15,8 @@ try {
         stores_ensure_schema($p);
         $stores = $p->query('SELECT id,name FROM stores WHERE show_in_revenue=1 AND deleted_at IS NULL ORDER BY name')->fetchAll(PDO::FETCH_ASSOC);
         $scopes = array_map(fn($store) => ['source' => 'tnservice', 'store' => $store['id'], 'name' => $store['name']], $stores);
-        $scopes[] = ['source' => 'mohomestay', 'store' => 'all', 'name' => 'MoHomestay'];
+        $scopes[] = ['source' => 'mohomestay', 'store' => 'all', 'name' => 'Mơ 1'];
+        $scopes[] = ['source' => 'mohomestay', 'store' => 'branch-2', 'name' => 'Mơ 2'];
         $active = $p->query('SELECT scope_key FROM revenue_access_counters')->fetchAll(PDO::FETCH_COLUMN);
         foreach ($scopes as &$scope) $scope['active'] = in_array($scope['source'] . ':' . $scope['store'], $active, true);
         unset($scope);
@@ -37,7 +38,7 @@ try {
             $s = $p->prepare('SELECT id FROM stores WHERE id=? AND show_in_revenue=1 AND deleted_at IS NULL');
             $s->execute([$scope['store']]);
             if (!$s->fetchColumn()) throw new InvalidArgumentException('Quầy không hợp lệ.');
-        } elseif ($scope['source'] !== 'mohomestay' || $scope['store'] !== 'all') throw new InvalidArgumentException('Quầy không hợp lệ.');
+        } elseif ($scope['source'] !== 'mohomestay' || !in_array($scope['store'], ['all', 'branch-2'], true)) throw new InvalidArgumentException('Quầy không hợp lệ.');
         if (isset($body['code']) && !is_string($body['code'])) throw new InvalidArgumentException('Mã không hợp lệ.');
         if (($body['action'] ?? '') === 'link') respond_ok(['path' => '/d/' . revenue_access_generate_counter($p, $scope['source'], $scope['store'], null, true)]);
         respond_ok(['code' => revenue_access_generate_counter($p, $scope['source'], $scope['store'], $body['code'] ?? null)]);

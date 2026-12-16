@@ -69,7 +69,7 @@ const btn=t=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim
  check('counter dropdown is removed',!document.querySelector('select[aria-label="Quầy"]'));
  const counterBar=document.querySelector('[aria-label="Quầy và hệ thống"]');
  check('all counters fit without horizontal scrolling',counterBar.scrollWidth<=counterBar.clientWidth);
- check('counter buttons wrap into visible rows',counterBar.querySelectorAll('button').length===11&&getComputedStyle(counterBar).display==='grid');
+ check('counter buttons wrap into visible rows',counterBar.querySelectorAll('button').length===12&&getComputedStyle(counterBar).display==='grid');
  btn('Tất cả quầy').click();await wait(250);
  const combined=document.querySelector('section[aria-label="Dòng tiền thực tế"]');
  check('all counters retain expense total with missing sources',combined.textContent.includes('15.000.000')&&combined.textContent.includes('Tạm tính'));
@@ -88,8 +88,11 @@ const btn=t=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim
  check('two date clicks apply automatically',!document.querySelector('[role="dialog"]')&&requests.at(-1).get('from')==='2026-10-25'&&requests.at(-1).get('to')==='2026-10-26');
  document.querySelector('button[aria-haspopup="dialog"]').click();await wait();day(25).click();await wait();day(25).click();await wait(250);check('same date twice hides chart',requests.at(-1).get('from')===requests.at(-1).get('to')&&!document.querySelector('[aria-label="Doanh thu theo ngày"]'));
 
- delay=500;btn('MoHomestay').click();await wait(30);check('old source cleared while loading',!document.getElementById('root').textContent.includes('1.234.567'));btn('Cà phê').click();delay=20;await wait(650);check('stale Mo response ignored',!document.getElementById('root').textContent.includes('4.321.000')&&document.getElementById('root').textContent.includes('1.234.567'));
- fail=true;btn('MoHomestay').click();await wait(250);check('source error visible',document.querySelector('[role="alert"]')?.textContent.includes('Nguồn tạm ngưng'));fail=false;btn('Thử lại').click();await wait(250);check('retry restores Mo report',document.getElementById('root').textContent.includes('4.321.000'));check('Mo has distinct native fields',document.getElementById('root').textContent.includes('Tiền phòng')&&!document.getElementById('root').textContent.includes('Ly nước'));
+ delay=500;btn('Mơ 1').click();await wait(30);check('old source cleared while loading',!document.getElementById('root').textContent.includes('1.234.567'));btn('Cà phê').click();delay=20;await wait(650);check('stale Mo response ignored',!document.getElementById('root').textContent.includes('4.321.000')&&document.getElementById('root').textContent.includes('1.234.567'));
+ fail=true;btn('Mơ 1').click();await wait(250);check('source error visible',document.querySelector('[role="alert"]')?.textContent.includes('Nguồn tạm ngưng'));fail=false;btn('Thử lại').click();await wait(250);check('retry restores Mo report',document.getElementById('root').textContent.includes('4.321.000'));check('Mo has distinct native fields',document.getElementById('root').textContent.includes('Tiền phòng')&&!document.getElementById('root').textContent.includes('Ly nước'));
+ check('Mo 1 resets previous store',requests.at(-1).get('store')==='all');
+ btn('Mơ 2').click();await wait(250);
+ check('second branch selected',requests.at(-1).get('source')==='mohomestay'&&requests.at(-1).get('store')==='branch-2'&&btn('Mơ 2').getAttribute('aria-pressed')==='true');
  check('mobile Mo no overflow',document.documentElement.scrollWidth<=innerWidth);
  delay=30000;document.querySelector('button[aria-label="Tải lại"]').click();await wait(14300);check('slow source times out with retry',document.querySelector('[role="alert"]')?.textContent.includes('Tải dữ liệu quá lâu'));delay=20;btn('Cà phê').click();await wait(250);check('other source remains usable after timeout',document.getElementById('root').textContent.includes('1.234.567'));
  accessValid=false;document.querySelector('button[aria-label="Tải lại"]').click();await wait(200);
@@ -106,7 +109,7 @@ const btn=t=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim
  scopedAccess=true;localStorage.setItem('tn_revenue_access_token',revenueToken);
  const scopedRoot=createRoot(document.getElementById('root'));scopedRoot.render(<MemoryRouter initialEntries={['/doanh-thu?source=mohomestay&store=other']}><RevenuePage/></MemoryRouter>);await wait(300);
  check('counter code overrides forged URL filters',requests.at(-1).get('source')==='tnservice'&&requests.at(-1).get('store')==='cafe');
- check('counter code hides all other source buttons',!btn('MoHomestay')&&![...document.querySelectorAll('button')].some(b=>b.textContent.trim().startsWith('Tất cả')));
+ check('counter code hides all other source buttons',!btn('Mơ 1')&&![...document.querySelectorAll('button')].some(b=>b.textContent.trim().startsWith('Tất cả')));
  check('counter name is visible',document.getElementById('root').textContent.includes('Cà phê'));
  btn('7 ngày').click();await wait(200);check('counter remains locked when changing date',requests.at(-1).get('store')==='cafe');
  btn('Đổi mã xem doanh thu').click();await wait(100);check('visitor can change shared code',!!document.querySelector('input[type="password"]')&&!localStorage.getItem('tn_revenue_access_token'));
