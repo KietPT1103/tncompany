@@ -39,15 +39,22 @@ const till = await load('src/features/stores/tillReserve.ts');
 const daily = await load('src/services/dailyReportService.ts');
 {
   const shifts = [
-    {id: '1', status: 'closed', openingCash: 1000000, closingCash: 925000},
-    {id: '2', status: 'closed', openingCash: 909000, closingCash: 1359000},
-    {id: '3', status: 'closed', openingCash: 1000000, closingCash: 2065000},
+    {id: '1', shiftType: 'shift_1', status: 'closed', openingCash: 1000000, closingCash: 925000},
+    {id: '2', shiftType: 'shift_2', status: 'closed', openingCash: 909000, closingCash: 1359000},
+    {id: '3', shiftType: 'shift_3', status: 'closed', openingCash: 1000000, closingCash: 2065000},
   ];
-  const summary = {totalSales: 4420000, transferSales: 2295000, expenseVouchers: 685000};
-  assert.equal(service.getDailyAdjustedHandover(shifts, [], []), 1515000);
-  assert.equal(daily.getDailyCashNet(summary), 1440000);
-  assert.equal(daily.getDailyCashNet({...summary, incomeVouchers: 20000}), 1440000);
-  assert.equal(daily.getDailyCashNet({totalSales: 1410000, transferSales: 875000, expenseVouchers: 610000}), -75000);
+  const total = service.getDailyAdjustedHandover(shifts, [], [], true);
+  assert.equal(total, 1515000);
+  assert.equal(daily.getDailyTillSummary(shifts, [], [], total, 1000000).amount, 1424000);
+  const shortShift = shifts[0];
+  const options = {showClosingShortage: true};
+  assert.deepEqual(daily.getDailyTillSummary([shortShift], [], [], 0, 1000000, options), {
+    amount: 0,
+    notes: ['(thiếu két 75.000 đ)'],
+  });
+  assert.equal(daily.getDailyTillSummary([shortShift], [], [], 0, 1000000), undefined);
+  assert.equal(daily.getDailyTillSummary([{...shortShift, status: 'open'}], [], [], 0, 1000000, options), undefined);
+  assert.equal(daily.getDailyTillSummary([{...shortShift, closingCash: 1000000}], [], [], 0, 1000000, options), undefined);
 }
 {
   const first = { id: '1', shiftType: 'shift_1', status: 'closed', openingCash: 1686000, closingCash: 1372000 };

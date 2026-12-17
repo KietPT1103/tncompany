@@ -22,6 +22,9 @@ export async function getTakeawayClosingReport(storeId: string, id: string) {
   return (await posRequest<{ report: TakeawayShiftReport }>('shifts', {}, { storeId, id, closingReport: 1 })).report;
 }
 
+export async function getOpeningCashMinimum(storeId: string) {
+  return (await posRequest<{ minimum: number | null }>("shifts", {}, { storeId, openingMinimum: 1 })).minimum;
+}
 export async function getShiftReopenWarning(storeId: string, cashierUid: string, shiftType: ShiftType) {
   return (await posRequest<{ item: CashierShift | null }>('shifts', {}, { storeId, cashierUid, shiftType, checkReopen: 1 })).item;
 }

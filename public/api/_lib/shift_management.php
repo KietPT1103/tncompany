@@ -86,7 +86,7 @@ function shift_management_datetime($value): string
     return $text;
 }
 
-function shift_management_recalculate(PDO $pdo, array $shift): void
+function shift_cash_summary(PDO $pdo, array $shift): array
 {
     // Current reads avoid an old InnoDB REPEATABLE READ snapshot after waiting for a POS transaction.
     $lock = $pdo->inTransaction() ? shift_lock_suffix($pdo) : '';
@@ -110,6 +110,12 @@ function shift_management_recalculate(PDO $pdo, array $shift): void
     }
     $summary['net_cash_flow'] = $summary['total_sales'] + $summary['income_vouchers'] - $summary['expense_vouchers'];
     $summary['expected_closing_cash'] = (float)$shift['opening_cash'] + $summary['cash_sales'] + $summary['income_vouchers'] - $summary['expense_vouchers'];
+    return $summary;
+}
+
+function shift_management_recalculate(PDO $pdo, array $shift): void
+{
+    $summary = shift_cash_summary($pdo, $shift);
     $fields = array_map(static fn($key) => $key . '=:' . $key, array_keys($summary));
     $summary['id'] = $shift['id'];
     $pdo->prepare('UPDATE cashier_shifts SET ' . implode(',', $fields) . ' WHERE id=:id')->execute($summary);

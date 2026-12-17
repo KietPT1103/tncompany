@@ -4,7 +4,7 @@ import { DiscoGiftPicker } from "@/features/stores/DiscoGiftPicker";
 import { SelectBox } from "@/components/ui/SelectBox";
 import { discoGiftReceiptItems, getDiscoGiftLines, isDiscoOne, type DiscoGiftChoice } from "@/features/stores/discoGiftPromotion";
 import { shiftHandoverReportHtml } from '@/features/stores/shiftHandoverReport';
-import { getDailyCashNet, getDailyTillSummary, loadDailyReportData } from '@/services/dailyReportService';
+import { getDailyTillSummary, loadDailyReportData } from '@/services/dailyReportService';
 import { closedShiftHandoverHtml } from '@/features/stores/closedShiftHandover';
 import { getDailyPosStock, type DailyPosStock } from "@/services/posDailyStock";
 import { apiRequest as linkedStockRequest } from "@/lib/api";
@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Toast } from "@/components/ui/Toast";
 import PrivateApiImage from "@/components/PrivateApiImage";
 import {
   Bill,
@@ -90,6 +91,7 @@ import {
   closeShift,
   getOpenShiftByCashier,
   getShiftReopenWarning,
+  getOpeningCashMinimum,
   getShiftHandoverAmount,
   getDailyAdjustedHandover,
   getShiftsForReport,
@@ -423,6 +425,21 @@ export default function CafePosPage() {
   const [isLoadingShift, setIsLoadingShift] = useState(false);
   const [showOpenShiftModal, setShowOpenShiftModal] = useState(false);
   const [openingCashInput, setOpeningCashInput] = useState("");
+  const [openingMinimum, setOpeningMinimum] = useState<number | null>(null);
+  const [openingWarning, setOpeningWarning] = useState("");
+  const checkOpeningMinimum = currentStore?.checksOpeningCash && usesTakeawayShifts && Number(assignedTakeawayShift) > 1;
+  useEffect(() => {
+    setOpeningMinimum(null);
+    setOpeningWarning("");
+    if (!showOpenShiftModal || !checkOpeningMinimum) return;
+    let cancelled = false;
+    getOpeningCashMinimum(storeId).then(minimum => {
+      if (!cancelled) setOpeningMinimum(minimum);
+    }).catch(error => console.error("Không tải được số két ca trước", error));
+    return () => { cancelled = true; };
+  }, [showOpenShiftModal, checkOpeningMinimum, storeId, assignedTakeawayShift]);
+  const openingAmount = parseOpeningCash(openingCashInput, allowsZeroOpeningCash);
+  const belowMinimum = checkOpeningMinimum && openingMinimum != null && openingAmount !== null && openingAmount < openingMinimum;
   const [openingNote, setOpeningNote] = useState("");
   const [isOpeningShift, setIsOpeningShift] = useState(false);
 
@@ -2451,7 +2468,11 @@ export default function CafePosPage() {
       alert("Mô hình này yêu cầu đăng nhập bằng tài khoản được gán Ca 1/2/3.");
       return;
     }
-    const openingCash = parseOpeningCash(openingCashInput, allowsZeroOpeningCash);
+    if (belowMinimum) {
+      setOpeningWarning(`Thiếu ${formatCurrency(openingMinimum - openingAmount)} đ. Vui lòng kiểm đếm lại hoặc báo quản lý.`);
+      return;
+    }
+    const openingCash = openingAmount;
     if (openingCash === null) {
       alert(allowsZeroOpeningCash ? "Vui lòng nhập tiền mặt đầu ca từ 0 trở lên." : "Vui lòng nhập tiền mặt đầu ca lớn hơn 0.");
       return;
@@ -2485,7 +2506,9 @@ export default function CafePosPage() {
       }
     } catch (error) {
       console.error(error);
-      alert(error instanceof Error ? error.message : "Không thể mở ca. Vui lòng thử lại.");
+      const message = error instanceof Error ? error.message : "Không thể mở ca. Vui lòng thử lại.";
+      if (checkOpeningMinimum) setOpeningWarning(message);
+      else alert(message);
     } finally {
       setIsOpeningShift(false);
     }
@@ -2841,8 +2864,8 @@ export default function CafePosPage() {
             <tr><td>Tiền dư</td><td class="right">+${formatCurrency(
               dailyCashSurplus
             )} đ</td></tr>
-            <tr><td>${dailyHandoverLabel}</td><td class="right"><strong>${formatCurrency(
-              dailyHandoverAmount
+            <tr><td>Tiền bàn giao</td><td class="right"><strong>${formatCurrency(
+              dailyAdjustedHandover
             )} đ</strong></td></tr>
             ${tillRowsHtml(dailyTill)}
             <tr><td>Chuyển khoản</td><td class="right">${formatCurrency(
@@ -3345,14 +3368,11 @@ export default function CafePosPage() {
     [dailyReportBills, dailyReportShifts, dailyReportVouchers]
   );
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
-  const usesDailyCashNet = isDiscoStore && dailyReportShift === "all";
-  const dailyHandoverLabel = usesDailyCashNet ? "Tiền bàn giao theo Sheet" : "Tiền bàn giao";
-  const dailyHandoverAmount = usesDailyCashNet && dailyReport
-    ? getDailyCashNet(dailyReport)
-    : dailyAdjustedHandover;
   const handoverSuffix = dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : "";
   const dailyTill = tillReserve !== undefined
-    ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover, tillReserve)
+    ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover, tillReserve, {
+        showClosingShortage: isDiscoStore && dailyReportShift !== "all",
+      })
     : undefined;
   const dailyTillRevenue = dailyReport
     ? dailyOpeningCash + dailyReport.cashSales + dailyReport.incomeVouchers - dailyReport.expenseVouchers
@@ -4953,6 +4973,13 @@ export default function CafePosPage() {
 
       {isShiftEnabledForUser && showOpenShiftModal && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+          <Toast
+            open={!!openingWarning}
+            variant="warning"
+            title="Chưa thể mở ca"
+            description={openingWarning}
+            onDismiss={() => setOpeningWarning("")}
+          />
           <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl">
             <div className="border-b px-5 py-4">
               <ClosedShiftHistory key={`${storeId}:${user?.uid}`} storeId={storeId} onPrint={printHtml} onReprint={async report => {
@@ -4997,10 +5024,18 @@ export default function CafePosPage() {
               <Input
                 label="Tiền mặt đầu ca *"
                 value={parseOpeningCash(openingCashInput, true) === 0 ? "0" : formatMoneyInput(openingCashInput)}
-                onChange={(e) => setOpeningCashInput(normalizeOpeningCashInput(e.target.value))}
+                onChange={(e) => {
+                  setOpeningWarning("");
+                  setOpeningCashInput(normalizeOpeningCashInput(e.target.value));
+                }}
                 placeholder="Nhập tiền đầu ca"
                 inputMode="numeric"
               />
+              {checkOpeningMinimum && openingMinimum != null && (
+                <p className="text-sm text-slate-600">
+                  Tiền két tối thiểu từ ca trước là {formatCurrency(openingMinimum)} đ.
+                </p>
+              )}
               <Input
                 label="Ghi chú"
                 value={openingNote}
@@ -5022,7 +5057,7 @@ export default function CafePosPage() {
                 className="bg-sky-600 hover:bg-sky-700"
                 onClick={handleOpenShift}
                 isLoading={isOpeningShift || isLoadingShift}
-                disabled={!deviceIdentity?.id || parseOpeningCash(openingCashInput, allowsZeroOpeningCash) === null}
+                disabled={!deviceIdentity?.id || openingAmount === null}
               >
                 Mở ca
               </Button>
@@ -5337,7 +5372,7 @@ export default function CafePosPage() {
                         <div className="border-t pt-2 flex justify-between"><span>Tiền đầu ca</span><strong>{formatCurrency(dailyOpeningCash)} đ</strong></div>
                         <div className="flex justify-between"><span>Doanh thu két</span><strong>{formatCurrency(dailyTillRevenue)} đ</strong></div>
                         <div className="flex justify-between"><span>Tiền dư</span><strong className="text-emerald-700">+{formatCurrency(dailyCashSurplus)} đ</strong></div>
-                        <div className="flex justify-between border-t pt-2"><span>{dailyHandoverLabel}{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyHandoverAmount)} đ</strong></div>
+                        <div className="flex justify-between border-t pt-2"><span>Tiền bàn giao{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
                         {dailyTill && (
                           <div className="flex justify-between gap-2">
                             <span>

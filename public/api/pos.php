@@ -1180,6 +1180,21 @@ if ($method === 'PATCH' && $resource === 'vouchers') {
 }
 
 if ($method === 'GET' && $resource === 'shifts') {
+    if (($_GET['openingMinimum'] ?? '') === '1') {
+        $config = stores_find(db(), $posStoreId);
+        $minimum = null;
+        $reserve = opening_cash_reserve($posStoreId, $config['name'] ?? '');
+        if (!empty($config['takeawayShiftEnabled']) && $reserve !== null) {
+            $query = db()->prepare('SELECT c.id, a.shift_number FROM takeaway_business_cycles c
+                JOIN user_takeaway_shifts a ON a.store_id=c.store_id
+                WHERE c.store_id=? AND c.closed_at IS NULL AND c.business_date=? AND a.user_id=? AND a.shift_number>1');
+            $query->execute([$posStoreId, date('Y-m-d'), $user['id']]);
+            if ($slot = $query->fetch(PDO::FETCH_ASSOC)) {
+                $minimum = takeaway_opening_minimum(db(), $posStoreId, $slot['id'], (int)$slot['shift_number'], $reserve);
+            }
+        }
+        respond_ok(['minimum'=>$minimum]);
+    }
     if (($_GET['closedHistory'] ?? '') === '1') {
         try { respond_ok(shift_closing_history(db(), $posStoreId, $user, max(0, (int)($_GET['offset'] ?? 0)))); }
         catch (ShiftManagementError $e) { respond_error($e->getMessage(), $e->status); }
