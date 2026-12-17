@@ -4,7 +4,7 @@ import { DiscoGiftPicker } from "@/features/stores/DiscoGiftPicker";
 import { SelectBox } from "@/components/ui/SelectBox";
 import { discoGiftReceiptItems, getDiscoGiftLines, isDiscoOne, type DiscoGiftChoice } from "@/features/stores/discoGiftPromotion";
 import { shiftHandoverReportHtml } from '@/features/stores/shiftHandoverReport';
-import { getDailyTillSummary, loadDailyReportData } from '@/services/dailyReportService';
+import { getDailyCashNet, getDailyTillSummary, loadDailyReportData } from '@/services/dailyReportService';
 import { closedShiftHandoverHtml } from '@/features/stores/closedShiftHandover';
 import { getDailyPosStock, type DailyPosStock } from "@/services/posDailyStock";
 import { apiRequest as linkedStockRequest } from "@/lib/api";
@@ -2841,8 +2841,8 @@ export default function CafePosPage() {
             <tr><td>Tiền dư</td><td class="right">+${formatCurrency(
               dailyCashSurplus
             )} đ</td></tr>
-            <tr><td>Tiền bàn giao</td><td class="right"><strong>${formatCurrency(
-              dailyAdjustedHandover
+            <tr><td>${dailyHandoverLabel}</td><td class="right"><strong>${formatCurrency(
+              dailyHandoverAmount
             )} đ</strong></td></tr>
             ${tillRowsHtml(dailyTill)}
             <tr><td>Chuyển khoản</td><td class="right">${formatCurrency(
@@ -3345,6 +3345,11 @@ export default function CafePosPage() {
     [dailyReportBills, dailyReportShifts, dailyReportVouchers]
   );
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
+  const usesDailyCashNet = isDiscoStore && dailyReportShift === "all";
+  const dailyHandoverLabel = usesDailyCashNet ? "Tiền bàn giao theo Sheet" : "Tiền bàn giao";
+  const dailyHandoverAmount = usesDailyCashNet && dailyReport
+    ? getDailyCashNet(dailyReport)
+    : dailyAdjustedHandover;
   const handoverSuffix = dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : "";
   const dailyTill = tillReserve !== undefined
     ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover, tillReserve)
@@ -5332,7 +5337,7 @@ export default function CafePosPage() {
                         <div className="border-t pt-2 flex justify-between"><span>Tiền đầu ca</span><strong>{formatCurrency(dailyOpeningCash)} đ</strong></div>
                         <div className="flex justify-between"><span>Doanh thu két</span><strong>{formatCurrency(dailyTillRevenue)} đ</strong></div>
                         <div className="flex justify-between"><span>Tiền dư</span><strong className="text-emerald-700">+{formatCurrency(dailyCashSurplus)} đ</strong></div>
-                        <div className="flex justify-between border-t pt-2"><span>Tiền bàn giao{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
+                        <div className="flex justify-between border-t pt-2"><span>{dailyHandoverLabel}{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyHandoverAmount)} đ</strong></div>
                         {dailyTill && (
                           <div className="flex justify-between gap-2">
                             <span>

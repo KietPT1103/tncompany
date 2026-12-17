@@ -38,6 +38,18 @@ console.log('PASS vouchers follow shifts and nonnegative per-shift handover');
 const till = await load('src/features/stores/tillReserve.ts');
 const daily = await load('src/services/dailyReportService.ts');
 {
+  const shifts = [
+    {id: '1', status: 'closed', openingCash: 1000000, closingCash: 925000},
+    {id: '2', status: 'closed', openingCash: 909000, closingCash: 1359000},
+    {id: '3', status: 'closed', openingCash: 1000000, closingCash: 2065000},
+  ];
+  const summary = {totalSales: 4420000, transferSales: 2295000, expenseVouchers: 685000};
+  assert.equal(service.getDailyAdjustedHandover(shifts, [], []), 1515000);
+  assert.equal(daily.getDailyCashNet(summary), 1440000);
+  assert.equal(daily.getDailyCashNet({...summary, incomeVouchers: 20000}), 1440000);
+  assert.equal(daily.getDailyCashNet({totalSales: 1410000, transferSales: 875000, expenseVouchers: 610000}), -75000);
+}
+{
   const first = { id: '1', shiftType: 'shift_1', status: 'closed', openingCash: 1686000, closingCash: 1372000 };
   const second = { id: '2', shiftType: 'shift_2', shiftNumber: 2, status: 'closed', openingCash: 686000, closingCash: 2480000 };
   const third = { id: '3', shiftType: 'shift_3', shiftNumber: 3, status: 'closed', openingCash: 1000000, closingCash: 1000000 };

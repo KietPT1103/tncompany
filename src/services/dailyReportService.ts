@@ -1,8 +1,14 @@
 import { getAllBills, type Bill } from './billService';
 import { getAllCashVouchers, type CashVoucher } from './cashVoucherService';
-import { getAdjustedShiftHandover, getShiftsForReport, type CashierShift, type ShiftType } from './shiftService';
+import { getAdjustedShiftHandover, getShiftsForReport, type CashierShift, type ShiftSummary, type ShiftType } from './shiftService';
 
 import { tillSummary } from '../features/stores/tillReserve';
+
+export function getDailyCashNet(
+  summary: Pick<ShiftSummary, 'totalSales' | 'transferSales' | 'expenseVouchers'>,
+) {
+  return summary.totalSales - summary.transferSales - summary.expenseVouchers;
+}
 
 export function getDailyTillSummary(
   shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], totalHandover: number, reserve: number
