@@ -16,7 +16,7 @@ export default function RevenueSheetsPage() {
   const [url, setUrl] = useState("");
   const [tab, setTab] = useState("");
   const [enabled, setEnabled] = useState(true);
-  const [busy, setBusy] = useState<"load" | "save" | "sync" | null>("load");
+  const [busy, setBusy] = useState<"load" | "save" | "sync" | `day:${string}` | null>("load");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [reload, setReload] = useState(0);
@@ -35,16 +35,23 @@ export default function RevenueSheetsPage() {
   }, [storeId, month, storesLoading, reload]);
 
   const dirty = url.trim() !== (state?.config?.url ?? "") || tab.trim() !== (state?.config?.tab ?? "") || enabled !== state?.enabled;
-  async function run(action: "save" | "sync") {
+  async function run(action: "save" | "sync" | "syncDay", date?: string) {
     if (busy || !state) return;
     const current = version.current;
-    setBusy(action); setError(""); setMessage("");
+    setBusy(action === "syncDay" ? `day:${date}` : action); setError(""); setMessage("");
     try {
-      const result = await revenueSheetRequest(storeId, month, action === "save" ? { action, config: { url: url.trim(), tab: tab.trim() }, enabled } : { action });
+      const body = action === "save" ? { action, config: { url: url.trim(), tab: tab.trim() }, enabled } : action === "syncDay" ? { action, date } : { action };
+      const result = await revenueSheetRequest(storeId, month, body);
       if (version.current !== current) return;
       setState(previous => ({ ...result, serviceEmail: result.serviceEmail ?? previous?.serviceEmail }));
       setUrl(result.config?.url ?? ""); setTab(result.config?.tab ?? ""); setEnabled(result.enabled);
       if (action === "save") setMessage("Đã lưu cấu hình. Có thể đồng bộ các ngày đã chốt ngay bên dưới.");
+      else if (action === "syncDay") {
+        const day = result.days.find(item => item.date === date);
+        const label = date?.split("-").reverse().join("/");
+        if (day?.status === "synced") setMessage(`Đã đồng bộ ngày ${label}.`);
+        else setError(`Chưa đồng bộ được ngày ${label}. ${day?.error ?? ""}`.trim());
+      }
       else if (result.days.some(day => day.status === "error")) setError("Có ngày chưa đồng bộ được. Xem lỗi từng ngày bên dưới rồi thử lại.");
       else setMessage(result.days.some(day => day.status === "synced") ? "Đã đồng bộ các ngày đã chốt." : "Chưa có ngày đã chốt để đồng bộ.");
     } catch (err) { if (version.current === current) setError(err instanceof Error ? err.message : "Không thực hiện được thao tác."); }
@@ -87,7 +94,8 @@ export default function RevenueSheetsPage() {
         <p className="text-sm text-slate-600">Chỉ đồng bộ khi đã đóng ca cuối và không còn ca mở. Ca qua nửa đêm vẫn tính vào ngày kinh doanh ban đầu. Tác vụ tự động kiểm tra mỗi phút khi máy chủ đã được thiết lập.</p>
         {!state.days.length && <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">Chưa có ca trong tháng này.</p>}
         {state.days.map(day => <article key={day.date} className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{day.date.split("-").reverse().join("/")}</h3><span className={`rounded-full px-3 py-1 text-xs font-semibold ${day.status === "synced" ? "bg-emerald-100 text-emerald-800" : day.status === "error" ? "bg-rose-100 text-rose-800" : "bg-slate-100 text-slate-700"}`}>{state.config ? statusNames[day.status] : "Chưa liên kết Sheet"}</span></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{day.date.split("-").reverse().join("/")}</h3><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-3 py-1 text-xs font-semibold ${day.status === "synced" ? "bg-emerald-100 text-emerald-800" : day.status === "error" ? "bg-rose-100 text-rose-800" : "bg-slate-100 text-slate-700"}`}>{state.config ? statusNames[day.status] : "Chưa liên kết Sheet"}</span>
+            {state.config && state.enabled && day.ready && <Button type="button" variant="outline" disabled={!!busy || dirty} onClick={() => void run("syncDay", day.date)} className="min-h-9 gap-1.5 px-3 text-xs"><RefreshCw className={`h-3.5 w-3.5 ${busy === `day:${day.date}` ? "animate-spin" : ""}`} />{busy === `day:${day.date}` ? "Đang đồng bộ…" : "Đồng bộ ngày"}</Button>}</div></div>
           <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{labels.map((label, index) => <div key={label} className="min-w-0"><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold tabular-nums">{money(day.values[index])}</dd></div>)}</dl>
           {day.error && <p className="mt-3 break-words text-sm text-rose-700">{day.error}</p>}
           {!!((day.unassignedBills ?? 0) + (day.unassignedVouchers ?? 0)) && <p className="mt-3 text-xs text-amber-800">Có {day.unassignedBills ?? 0} hóa đơn và {day.unassignedVouchers ?? 0} phiếu chưa gắn ca, tính theo ngày phát sinh. Tiền dư đã đối chiếu cả các khoản này.</p>}
