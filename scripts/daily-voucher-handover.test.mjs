@@ -18,6 +18,9 @@ const summary = service.summarizeBillsForShift([], 100000, [{type: 'expense', am
 assert.equal(summary.expectedClosingCash, -50000, 'Reconciliation retains the actual deficit');
 assert.equal(service.getShiftHandoverAmount(summary), 0);
 assert.equal(service.getDailyAdjustedHandover([negative, positive], [], []), 300000, 'Negative shift cannot reduce another shift handover');
+assert.equal(service.getDailyAdjustedHandover([negative, positive], [], [], true, true), 200000, 'Disco daily total nets a short shift against others');
+assert.equal(service.getDailyAdjustedHandover([{...negative, status: 'open'}], [], [{shiftId: 'negative', type: 'expense', amount: 50000}], true, true), -50000);
+assert.equal(service.getAdjustedShiftHandover(negative, [], []), 0, 'Per-shift handover stays nonnegative');
 const overview = await load('src/services/overviewShiftService.ts');
 const startDate = new Date('2026-11-30T00:00:00+07:00');
 const endDate = new Date('2026-11-30T23:59:59+07:00');

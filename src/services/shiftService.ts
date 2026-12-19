@@ -43,18 +43,30 @@ export async function correctShift(storeId: string, input: { id: string; opening
 }
 
 /** Raw closed cash already includes incoming vouchers. Only source withdrawals are derived. */
-export function getAdjustedShiftHandover(shift: CashierShift, bills: Bill[], vouchers: CashVoucher[]): number {
+const netCashFlow = (summary: ShiftSummary) => summary.cashSales + summary.incomeVouchers - summary.expenseVouchers;
+
+function getRawShiftHandover(shift: CashierShift, bills: Bill[], vouchers: CashVoucher[]): number {
   const base = shift.status === "closed" && shift.closingCash !== null && shift.closingCash !== undefined
     ? Number(shift.closingCash) - Number(shift.openingCash || 0)
-    : getShiftHandoverAmount(summarizeBillsForShift(bills.filter(b => b.shiftId === shift.id), 0, vouchers.filter(v => v.shiftId === shift.id)));
-  return Math.max(0, base - transferOutForShifts(vouchers, [shift.id]));
+    : netCashFlow(summarizeBillsForShift(bills.filter(b => b.shiftId === shift.id), 0, vouchers.filter(v => v.shiftId === shift.id)));
+  return base - transferOutForShifts(vouchers, [shift.id]);
 }
 
-/** Include single shifts and legacy unassigned entries without counting related receiver income twice. */
-export function getDailyAdjustedHandover(shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], includeUnlisted = false): number {
+export function getAdjustedShiftHandover(shift: CashierShift, bills: Bill[], vouchers: CashVoucher[]): number {
+  return Math.max(0, getRawShiftHandover(shift, bills, vouchers));
+}
+
+/**
+ * Include single shifts and legacy unassigned entries without counting related receiver income twice.
+ * By default a short shift counts as 0; with netShifts its shortage offsets other shifts (Disco daily sheet).
+ */
+export function getDailyAdjustedHandover(shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], includeUnlisted = false, netShifts = false): number {
   const ids = new Set(shifts.map(shift => shift.id));
   const unassigned = (shiftId?: string) => !shiftId || (includeUnlisted && !ids.has(shiftId));
   const remainder = summarizeBillsForShift(bills.filter(bill => unassigned(bill.shiftId)), 0, vouchers.filter(voucher => unassigned(voucher.shiftId)));
+  if (netShifts) {
+    return shifts.reduce((sum, shift) => sum + getRawShiftHandover(shift, bills, vouchers), 0) + netCashFlow(remainder);
+  }
   return shifts.reduce((sum, shift) => sum + getAdjustedShiftHandover(shift, bills, vouchers), 0) + getShiftHandoverAmount(remainder);
 }
 

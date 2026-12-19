@@ -2861,9 +2861,7 @@ export default function CafePosPage() {
             <tr><td>Doanh thu két</td><td class="right">${formatCurrency(
               dailyTillRevenue
             )} đ</td></tr>
-            <tr><td>Tiền dư</td><td class="right">+${formatCurrency(
-              dailyCashSurplus
-            )} đ</td></tr>
+            <tr><td>Tiền dư</td><td class="right">${dailyCashSurplusText} đ</td></tr>
             <tr><td>Tiền bàn giao</td><td class="right"><strong>${formatCurrency(
               dailyAdjustedHandover
             )} đ</strong></td></tr>
@@ -3360,14 +3358,14 @@ export default function CafePosPage() {
           Number(shift.openingCash || 0),
           dailyReportVouchers.filter((voucher) => voucher.shiftId === shift.id)
         );
-        return total + Math.max(
-          0,
-          Number(shift.closingCash) - shiftSummary.expectedClosingCash
-        );
+        const difference = Number(shift.closingCash) - shiftSummary.expectedClosingCash;
+        // Disco reconciles the day as a whole: a short shift offsets another shift's surplus.
+        return total + (isDiscoStore ? difference : Math.max(0, difference));
       }, 0),
-    [dailyReportBills, dailyReportShifts, dailyReportVouchers]
+    [dailyReportBills, dailyReportShifts, dailyReportVouchers, isDiscoStore]
   );
-  const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
+  const dailyCashSurplusText = `${dailyCashSurplus < 0 ? "-" : "+"}${formatCurrency(Math.abs(dailyCashSurplus))}`;
+  const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all", isDiscoStore);
   const handoverSuffix = dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : "";
   const dailyTill = tillReserve !== undefined
     ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover, tillReserve, {
@@ -5356,7 +5354,7 @@ export default function CafePosPage() {
                       <p className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">
                         {formatCurrency(
                           dailyReport.completedBills > 0
-                            ? dailyReport.totalSales / dailyReport.completedBills
+                            ? Math.round(dailyReport.totalSales / dailyReport.completedBills)
                             : 0
                         )} đ
                       </p>
@@ -5371,7 +5369,7 @@ export default function CafePosPage() {
                         <div className="flex justify-between"><span>Chuyển khoản</span><strong>{formatCurrency(dailyReport.transferSales)} đ</strong></div>
                         <div className="border-t pt-2 flex justify-between"><span>Tiền đầu ca</span><strong>{formatCurrency(dailyOpeningCash)} đ</strong></div>
                         <div className="flex justify-between"><span>Doanh thu két</span><strong>{formatCurrency(dailyTillRevenue)} đ</strong></div>
-                        <div className="flex justify-between"><span>Tiền dư</span><strong className="text-emerald-700">+{formatCurrency(dailyCashSurplus)} đ</strong></div>
+                        <div className="flex justify-between"><span>Tiền dư</span><strong className={dailyCashSurplus < 0 ? "text-rose-700" : "text-emerald-700"}>{dailyCashSurplusText} đ</strong></div>
                         <div className="flex justify-between border-t pt-2"><span>Tiền bàn giao{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
                         {dailyTill && (
                           <div className="flex justify-between gap-2">
