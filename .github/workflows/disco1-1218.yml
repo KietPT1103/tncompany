@@ -1,0 +1,129 @@
+name: Correct Disco 1 shift 3 closing cash 2026-12-18
+on:
+  push:
+    branches: [ops/disco1-20261218]
+permissions:
+  contents: read
+concurrency:
+  group: disco1-20261218
+  cancel-in-progress: false
+jobs:
+  correct-closing-cash:
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 4
+    environment: production
+    env:
+      SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
+      SSH_USER: ${{ secrets.PROD_SSH_USER }}
+      SSH_PRIVATE_KEY: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+      SSH_PORT: ${{ vars.PROD_SSH_PORT }}
+
+    steps:
+      - name: Validate deployment settings
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          if ([string]::IsNullOrWhiteSpace($env:SSH_HOST)) { throw "Missing production secret PROD_SSH_HOST" }
+          if ([string]::IsNullOrWhiteSpace($env:SSH_USER)) { throw "Missing production secret PROD_SSH_USER" }
+          if ([string]::IsNullOrWhiteSpace($env:SSH_PRIVATE_KEY)) { throw "Missing production secret PROD_SSH_PRIVATE_KEY" }
+          if ([string]::IsNullOrWhiteSpace($env:SSH_KNOWN_HOSTS)) { throw "Missing production secret PROD_SSH_KNOWN_HOSTS" }
+
+          if ($env:SSH_HOST -notmatch '^[a-zA-Z0-9._:-]+$') { throw "Invalid PROD_SSH_HOST" }
+          if ($env:SSH_USER -notmatch '^[a-zA-Z0-9._-]+$') { throw "Invalid PROD_SSH_USER" }
+
+          $effectivePort = if ([string]::IsNullOrWhiteSpace($env:SSH_PORT)) { 22 } else { $env:SSH_PORT }
+          $parsedPort = 0
+          if (-not [int]::TryParse($effectivePort, [ref]$parsedPort) -or $parsedPort -lt 1 -or $parsedPort -gt 65535) {
+            throw "Invalid PROD_SSH_PORT"
+          }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "SSH_PORT=$parsedPort"
+
+      - name: Verify and correct only Disco 1 shift 3 closing cash
+
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sshDirectory = Join-Path $env:RUNNER_TEMP "tncompany-disco1-$env:GITHUB_RUN_ID"
+          $privateKeyPath = Join-Path $sshDirectory "id_ed25519"
+          $knownHostsPath = Join-Path $sshDirectory "known_hosts"
+
+          New-Item -ItemType Directory -Path $sshDirectory -Force | Out-Null
+          [IO.File]::WriteAllText(
+            $privateKeyPath,
+            (($env:SSH_PRIVATE_KEY -replace "`r", "").TrimEnd() + "`n"),
+            [Text.UTF8Encoding]::new($false)
+          )
+          [IO.File]::WriteAllText(
+            $knownHostsPath,
+            (($env:SSH_KNOWN_HOSTS -replace "`r", "").TrimEnd() + "`n"),
+            [Text.UTF8Encoding]::new($false)
+          )
+
+          $runnerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          & icacls.exe $sshDirectory /inheritance:r /grant:r "*${runnerSid}:(OI)(CI)F" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Cannot secure the temporary SSH directory" }
+
+          $script = @'
+          <?php
+          require '_lib/bootstrap.php';
+          require '_lib/shift_management.php';
+          function checkState($ok,$message) { if (!$ok) throw new RuntimeException($message); }
+          function rows($sql,...$params) {
+              $q=db()->prepare($sql.' FOR UPDATE');
+              $q->execute($params);
+              return $q->fetchAll(PDO::FETCH_ASSOC);
+          }
+          $day='2026-12-18';
+          $wrong=1010000.0;
+          $right=420000.0;
+          $p=db();
+          shift_management_ensure_schema($p);
+          $p->beginTransaction();
+          try {
+              $stores=rows("SELECT id,name FROM stores WHERE name='Disco 1'");
+              checkState(count($stores)===1,'store');
+              $id=$stores[0]['id'];
+              $shifts=rows("SELECT * FROM cashier_shifts WHERE store_id=? AND shift_type='shift_3' AND DATE(opened_at)=?",$id,$day);
+              checkState(count($shifts)===1,'shift count '.count($shifts));
+              $shift=$shifts[0];
+              $sid=$shift['id'];
+              checkState($shift['status']==='closed' && (float)$shift['opening_cash']===1000000.0 && (float)$shift['closing_cash']===$wrong,'shift state');
+              $cash=rows("SELECT COALESCE(SUM(total),0) s FROM bills WHERE store_id=? AND shift_id=? AND status='completed' AND payment_method='cash'",$id,$sid);
+              checkState((float)$cash[0]['s']===1195000.0,'cash sales '.$cash[0]['s']);
+              $vouchers=rows("SELECT voucher_type,amount FROM cash_vouchers WHERE store_id=? AND shift_id=? AND cancelled_at IS NULL AND include_in_cash_flow=1",$id,$sid);
+              $expense=0.0; $income=0.0;
+              foreach ($vouchers as $v) { if ($v['voucher_type']==='expense') $expense+=(float)$v['amount']; else $income+=(float)$v['amount']; }
+              checkState(count($vouchers)===2 && $expense===1785000.0 && $income===0.0,'vouchers');
+              $audit=function() use ($id,$sid) {
+                  return [
+                      rows('SELECT * FROM bills WHERE store_id=? AND shift_id=? ORDER BY id',$id,$sid),
+                      rows('SELECT * FROM cash_vouchers WHERE store_id=? AND shift_id=? ORDER BY id',$id,$sid),
+                      rows("SELECT * FROM cashier_shifts WHERE store_id=? AND id<>? AND DATE(opened_at) BETWEEN '2026-12-18' AND '2026-12-19' ORDER BY id",$id,$sid)
+                  ];
+              };
+              $before=$audit();
+              $note=trim((string)$shift['close_note']);
+              $note=trim($note.' | Sửa tiền cuối ca 1.010.000 -> 420.000 (đếm két trước khi chi 2 phiếu cuối ca)');
+              $q=$p->prepare('UPDATE cashier_shifts SET closing_cash=?, close_note=? WHERE id=? AND store_id=? AND closing_cash=?');
+              $q->execute([$right,$note,$sid,$id,$wrong]);
+              checkState($q->rowCount()===1,'update');
+              $after=rows('SELECT * FROM cashier_shifts WHERE id=?',$sid)[0];
+              $p->prepare('INSERT INTO cashier_shift_corrections (store_id,shift_id,actor_id,actor_name,reason,before_json,after_json,transfers_json) VALUES (?,?,?,?,?,?,?,?)')
+                ->execute([$id,$sid,'ops','Sửa dữ liệu (ops)','Tiền cuối Ca 3 ngày 18/12 thực tế còn 420.000 đ sau khi chi 2 phiếu cuối ca; máy ghi 1.010.000 đ.',json_encode($shift,JSON_UNESCAPED_UNICODE),json_encode($after,JSON_UNESCAPED_UNICODE),'[]']);
+              checkState($before===$audit(),'audit');
+              $p->commit();
+              echo "VERIFIED: Disco 1 shift 3 2026-12-18 closing cash 1010000 -> 420000; bills, vouchers and other shifts unchanged\n";
+          } catch(Throwable $e) {
+              if($p->inTransaction()) $p->rollBack();
+              echo 'Stopped: '.($e instanceof PDOException ? $e->getCode() : $e->getMessage())."\n";
+              exit(1);
+          }
+          '@
+          try {
+            $script | & ssh.exe -i $privateKeyPath -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$knownHostsPath" -p $env:SSH_PORT "$env:SSH_USER@$env:SSH_HOST" "cd /var/www/tnservice.vn/public/api && php"
+            if ($LASTEXITCODE -ne 0) { throw "Correction failed" }
+          } finally {
+            Remove-Item -LiteralPath $privateKeyPath -Force
+          }
