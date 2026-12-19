@@ -16,7 +16,7 @@
 
 ## Liên kết Sheet
 
-- Đăng nhập admin, vào **Quản trị → Sheet doanh thu** (`/revenue-sheets`).
+- Đăng nhập admin, vào **Quản trị → Sheet doanh thu** (`/admin/revenue-sheets`).
 - Chọn quầy, tháng, dán link Google Sheets và nhập đúng tên tab ở thanh phía dưới Sheet.
 - Chia sẻ file với email tài khoản dịch vụ hiển thị trên trang, quyền **Người chỉnh sửa**.
 - Một quầy/tháng có một tab riêng; cùng một file có thể chứa nhiều tab. Không dùng cùng tab cho quầy hoặc tháng khác.

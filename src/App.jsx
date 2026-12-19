@@ -130,6 +130,7 @@ export function App() {
         <Route path="/d/:link" element={<RevenueLinkPage />} />
         <Route path="/revenue" element={<LegacyRevenueRedirect />} />
         <Route path="/bills" element={<Navigate to="/admin/bills" replace />} />
+        <Route path="/revenue-sheets" element={<Navigate to="/admin/revenue-sheets" replace />} />
         <Route
           element={
             <ProtectedLayout
