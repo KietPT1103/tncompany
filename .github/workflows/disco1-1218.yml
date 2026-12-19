@@ -85,7 +85,7 @@ jobs:
               $stores=rows("SELECT id,name FROM stores WHERE name='Disco 1'");
               checkState(count($stores)===1,'store');
               $id=$stores[0]['id'];
-              $shifts=rows("SELECT * FROM cashier_shifts WHERE store_id=? AND shift_type='shift_3' AND DATE(opened_at)=?",$id,$day);
+              $shifts=rows("SELECT s.* FROM cashier_shifts s LEFT JOIN takeaway_shift_sessions t ON t.shift_id=s.id AND t.store_id=s.store_id LEFT JOIN takeaway_business_cycles c ON c.id=t.cycle_id AND c.store_id=s.store_id WHERE s.store_id=? AND CASE WHEN t.shift_number=1 THEN 'shift_1' WHEN t.shift_number=2 THEN 'shift_2' WHEN t.shift_number=3 THEN 'shift_3' ELSE s.shift_type END='shift_3' AND COALESCE(c.business_date,DATE(s.opened_at))=?",$id,$day);
               checkState(count($shifts)===1,'shift count '.count($shifts));
               $shift=$shifts[0];
               $sid=$shift['id'];
