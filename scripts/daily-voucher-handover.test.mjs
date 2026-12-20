@@ -41,6 +41,21 @@ console.log('PASS vouchers follow shifts and nonnegative per-shift handover');
 const till = await load('src/features/stores/tillReserve.ts');
 const daily = await load('src/services/dailyReportService.ts');
 {
+  // Bậu 16/12: two shifts used the opening float to cover expenses.
+  const shifts = [[1000000,1033000], [1000000,940000], [940000,613000]]
+    .map(([openingCash, closingCash], i) => ({id: String(i), openingCash, closingCash, status: 'closed'}));
+  const bills = [93000,133000,395000].map((total, i) => ({
+    shiftId: String(i), total, paymentMethod: 'cash', status: 'completed',
+  }));
+  const vouchers = [60000,193000,726000].map((amount, i) => ({shiftId: String(i), amount, type: 'expense'}));
+  vouchers.push({...vouchers[0], includeInCashFlow: false});
+  const {expectedHandover, difference} = service.reconcileDailyCash(shifts, bills, vouchers, true);
+  assert.equal(expectedHandover, -358000);
+  assert.equal(difference, 4000);
+  assert.equal(expectedHandover + difference, -354000);
+  assert.equal(service.getDailyAdjustedHandover(shifts, bills, vouchers, true), 33000);
+}
+{
   // Bậu 18/12: the last till was counted 10,000 below the expected balance.
   const shifts = [1069000, 1053000, 1225000].map((closingCash, i) => ({
     id: String(i + 1), openingCash: 1000000, closingCash, status: 'closed',
