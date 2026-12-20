@@ -94,21 +94,6 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    key: "dashboard",
-    label: "Sổ quỹ",
-    icon: Gauge,
-    items: [
-      {
-        href: "/cost",
-        label: "Tính cost",
-        icon: Calculator,
-        permission: "dashboard.access",
-        roles: ["admin"],
-        exact: true,
-      },
-    ],
-  },
-  {
     key: "reports",
     label: "Báo cáo",
     icon: FileChartColumn,

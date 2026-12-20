@@ -16,7 +16,6 @@ import BarBoardPage from "./app/(dashboard)/bar/page";
 import AccountManagementPage from "./app/(dashboard)/accounts-page";
 import ActivityLogsPage from "./app/(dashboard)/activity-logs/page";
 import CategoryManagementPage from "./app/(dashboard)/categories/page";
-import DashboardPage from "./app/(dashboard)/page";
 import OverviewPage from "./app/(dashboard)/overview/page";
 import InternalInvoicesPage from "./app/(dashboard)/internal-invoices/page";
 import PayrollPage from "./app/(dashboard)/payroll/page";
@@ -112,7 +111,7 @@ function AdminIndexPage() {
   }
 
   const nextPath = getDefaultRouteForUser(user);
-  return nextPath === "/" ? <DashboardPage /> : <Navigate to={normalizeAdminHref(nextPath)} replace />;
+  return <Navigate to={nextPath === "/" ? "/admin/overview" : normalizeAdminHref(nextPath)} replace />;
 }
 
 export function App() {
@@ -236,7 +235,7 @@ export function App() {
               <Route index element={<AdminIndexPage />} />
               <Route element={<ProtectedLayout />}>
               <Route element={<ProtectedLayout allowedRoles={["admin"]} permission="dashboard.access" />}>
-                <Route path="cost" element={<DashboardPage />} />
+                <Route path="cost" element={<Navigate to="/admin/overview" replace />} />
                 <Route path="overview" element={<OverviewPage />} />
               </Route>
               <Route element={<ProtectedLayout allowedRoles={["admin"]} inferPermission={false} />}>
