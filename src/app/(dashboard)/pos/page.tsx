@@ -94,6 +94,7 @@ import {
   getOpeningCashMinimum,
   getShiftHandoverAmount,
   getDailyAdjustedHandover,
+  bauHandoverDue,
   reconcileDailyCash,
   getShiftsForReport,
   openShift,
@@ -2863,11 +2864,10 @@ export default function CafePosPage() {
             <tr><td>Doanh thu két</td><td class="right">${formatCurrency(
               dailyTillRevenue
             )} đ</td></tr>
-            ${isBau ? `<tr><td>Tiền bàn giao dự kiến</td><td class="right">${formatCurrency(expectedHandover)} đ</td></tr>` : ""}
+            ${showCountedCash ? `<tr><td>Tiền ròng theo kiểm đếm</td><td class="right">${formatCurrency(netHandover)} đ</td></tr>` : ""}
             <tr><td>${differenceLabel}</td><td class="right">${dailyCashSurplusText} đ</td></tr>
-            ${showNetHandover ? `<tr><td>Tiền bàn giao ròng${handoverSuffix}</td><td class="right"><strong>${formatCurrency(netHandover)} đ</strong></td></tr>` : ""}
-            <tr><td>${handoverLabel}</td><td class="right"><strong>${formatCurrency(
-              dailyAdjustedHandover
+            <tr><td>Tiền bàn giao</td><td class="right"><strong>${formatCurrency(
+              handoverDue
             )} đ</strong></td></tr>
             ${tillRowsHtml(dailyTill)}
             <tr><td>Chuyển khoản</td><td class="right">${formatCurrency(
@@ -3367,11 +3367,8 @@ export default function CafePosPage() {
       })
     : undefined;
   const netHandover = expectedHandover + dailyCashSurplus;
-  const showNetHandover = isBau && netHandover !== dailyAdjustedHandover;
-  const handoverLabel = !isBau ? "Tiền bàn giao"
-    : showNetHandover ? "Tổng các ca dương"
-    : dailyTill ? "Trước khi bù két"
-    : handoverSuffix ? "Tiền bàn giao" : "Tiền bàn giao thực tế";
+  const handoverDue = isBau ? bauHandoverDue(expectedHandover, dailyCashSurplus) : dailyAdjustedHandover;
+  const showCountedCash = isBau && !handoverSuffix && netHandover !== handoverDue;
   const dailyTillRevenue = dailyReport
     ? dailyOpeningCash + dailyReport.cashSales + dailyReport.incomeVouchers - dailyReport.expenseVouchers
     : dailyOpeningCash;
@@ -5369,14 +5366,9 @@ export default function CafePosPage() {
                         <div className="flex justify-between"><span>Chuyển khoản</span><strong>{formatCurrency(dailyReport.transferSales)} đ</strong></div>
                         <div className="border-t pt-2 flex justify-between"><span>Tiền đầu ca</span><strong>{formatCurrency(dailyOpeningCash)} đ</strong></div>
                         <div className="flex justify-between"><span>Doanh thu két</span><strong>{formatCurrency(dailyTillRevenue)} đ</strong></div>
-                        {isBau && <div className="flex justify-between"><span>Tiền bàn giao dự kiến</span><strong>{formatCurrency(expectedHandover)} đ</strong></div>}
+                        {showCountedCash && <div className="flex justify-between"><span>Tiền ròng theo kiểm đếm</span><strong>{formatCurrency(netHandover)} đ</strong></div>}
                         <div className="flex justify-between"><span>{differenceLabel}</span><strong className={dailyCashSurplus < 0 ? "text-rose-700" : "text-emerald-700"}>{dailyCashSurplusText} đ</strong></div>
-                        {showNetHandover && (
-                          <div className="flex justify-between gap-2"><span>Tiền bàn giao ròng{handoverSuffix}</span>
-                            <strong className={netHandover < 0 ? "text-rose-700" : "text-sky-700"}>{formatCurrency(netHandover)} đ</strong>
-                          </div>
-                        )}
-                        <div className="flex justify-between border-t pt-2"><span>{handoverLabel}{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
+                        <div className="flex justify-between border-t pt-2"><span>Tiền bàn giao{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(handoverDue)} đ</strong></div>
                         {dailyTill && (
                           <div className="flex justify-between gap-2">
                             <span>

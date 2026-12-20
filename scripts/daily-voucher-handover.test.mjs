@@ -53,6 +53,7 @@ const daily = await load('src/services/dailyReportService.ts');
   assert.equal(expectedHandover, -358000);
   assert.equal(difference, 4000);
   assert.equal(expectedHandover + difference, -354000);
+  assert.equal(service.bauHandoverDue(expectedHandover, difference), -354000);
   assert.equal(service.getDailyAdjustedHandover(shifts, bills, vouchers, true), 33000);
 }
 {
@@ -68,6 +69,8 @@ const daily = await load('src/services/dailyReportService.ts');
     .map(([shiftId, amount]) => ({shiftId, amount, type: 'expense'}));
   const reconcile = (rows, name = 'Bậu') => service.reconcileDailyCash(rows, bills, expenses, till.isBauStore(name));
   assert.deepEqual(reconcile(shifts), {expectedHandover: 357000, difference: -10000});
+  const {expectedHandover, difference} = reconcile(shifts);
+  assert.equal(service.bauHandoverDue(expectedHandover, difference), 357000);
   assert.equal(service.getDailyAdjustedHandover(shifts, bills, expenses, true), 347000);
   assert.deepEqual(reconcile([shifts[2]]), {expectedHandover: 235000, difference: -10000});
   assert.equal(reconcile(shifts, 'Bậu 2').difference, 0);
