@@ -45,11 +45,6 @@ export async function correctShift(storeId: string, input: { id: string; opening
 /** Raw closed cash already includes incoming vouchers. Only source withdrawals are derived. */
 const netCashFlow = (summary: ShiftSummary) => summary.cashSales + summary.incomeVouchers - summary.expenseVouchers;
 
-// Bậu offsets shifts across the day. A shortage is reported separately, not deducted from the amount due.
-export function bauHandoverDue(expected: number, difference: number) {
-  return expected + Math.max(0, difference);
-}
-
 export function reconcileDailyCash(shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], includeShortages: boolean) {
   let difference = 0;
   let expectedHandover = -transferOutForShifts(vouchers, shifts.map(shift => shift.id));
