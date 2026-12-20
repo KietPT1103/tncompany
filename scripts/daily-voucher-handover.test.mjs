@@ -18,6 +18,9 @@ const summary = service.summarizeBillsForShift([], 100000, [{type: 'expense', am
 assert.equal(summary.expectedClosingCash, -50000, 'Reconciliation retains the actual deficit');
 assert.equal(service.getShiftHandoverAmount(summary), 0);
 assert.equal(service.getDailyAdjustedHandover([negative, positive], [], []), 300000, 'Negative shift cannot reduce another shift handover');
+assert.equal(service.getDailyAdjustedHandover([negative, positive], [], [], true, true), 200000, 'Disco daily total nets a short shift against others');
+assert.equal(service.getDailyAdjustedHandover([{...negative, status: 'open'}], [], [{shiftId: 'negative', type: 'expense', amount: 50000}], true, true), -50000);
+assert.equal(service.getAdjustedShiftHandover(negative, [], []), 0, 'Per-shift handover stays nonnegative');
 const overview = await load('src/services/overviewShiftService.ts');
 const startDate = new Date('2026-11-30T00:00:00+07:00');
 const endDate = new Date('2026-11-30T23:59:59+07:00');
@@ -37,6 +40,25 @@ console.log('PASS vouchers follow shifts and nonnegative per-shift handover');
 
 const till = await load('src/features/stores/tillReserve.ts');
 const daily = await load('src/services/dailyReportService.ts');
+{
+  const shifts = [
+    {id: '1', shiftType: 'shift_1', status: 'closed', openingCash: 1000000, closingCash: 925000},
+    {id: '2', shiftType: 'shift_2', status: 'closed', openingCash: 909000, closingCash: 1359000},
+    {id: '3', shiftType: 'shift_3', status: 'closed', openingCash: 1000000, closingCash: 2065000},
+  ];
+  const total = service.getDailyAdjustedHandover(shifts, [], [], true);
+  assert.equal(total, 1515000);
+  assert.equal(daily.getDailyTillSummary(shifts, [], [], total, 1000000).amount, 1424000);
+  const shortShift = shifts[0];
+  const options = {showClosingShortage: true};
+  assert.deepEqual(daily.getDailyTillSummary([shortShift], [], [], 0, 1000000, options), {
+    amount: 0,
+    notes: ['(thiếu két 75.000 đ)'],
+  });
+  assert.equal(daily.getDailyTillSummary([shortShift], [], [], 0, 1000000), undefined);
+  assert.equal(daily.getDailyTillSummary([{...shortShift, status: 'open'}], [], [], 0, 1000000, options), undefined);
+  assert.equal(daily.getDailyTillSummary([{...shortShift, closingCash: 1000000}], [], [], 0, 1000000, options), undefined);
+}
 {
   const first = { id: '1', shiftType: 'shift_1', status: 'closed', openingCash: 1686000, closingCash: 1372000 };
   const second = { id: '2', shiftType: 'shift_2', shiftNumber: 2, status: 'closed', openingCash: 686000, closingCash: 2480000 };

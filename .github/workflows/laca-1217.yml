@@ -1,0 +1,120 @@
+name: Reopen La Ca business day 2026-12-17
+on:
+  push:
+    branches: [codex/laca-20261217]
+permissions:
+  contents: read
+concurrency:
+  group: laca-20261217
+  cancel-in-progress: false
+jobs:
+  restore-day:
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 4
+    environment: production
+    env:
+      SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
+      SSH_USER: ${{ secrets.PROD_SSH_USER }}
+      SSH_PRIVATE_KEY: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+      SSH_PORT: ${{ vars.PROD_SSH_PORT }}
+
+    steps:
+      - name: Validate deployment settings
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          if ([string]::IsNullOrWhiteSpace($env:SSH_HOST)) { throw "Missing production secret PROD_SSH_HOST" }
+          if ([string]::IsNullOrWhiteSpace($env:SSH_USER)) { throw "Missing production secret PROD_SSH_USER" }
+          if ([string]::IsNullOrWhiteSpace($env:SSH_PRIVATE_KEY)) { throw "Missing production secret PROD_SSH_PRIVATE_KEY" }
+          if ([string]::IsNullOrWhiteSpace($env:SSH_KNOWN_HOSTS)) { throw "Missing production secret PROD_SSH_KNOWN_HOSTS" }
+
+          if ($env:SSH_HOST -notmatch '^[a-zA-Z0-9._:-]+$') { throw "Invalid PROD_SSH_HOST" }
+          if ($env:SSH_USER -notmatch '^[a-zA-Z0-9._-]+$') { throw "Invalid PROD_SSH_USER" }
+
+          $effectivePort = if ([string]::IsNullOrWhiteSpace($env:SSH_PORT)) { 22 } else { $env:SSH_PORT }
+          $parsedPort = 0
+          if (-not [int]::TryParse($effectivePort, [ref]$parsedPort) -or $parsedPort -lt 1 -or $parsedPort -gt 65535) {
+            throw "Invalid PROD_SSH_PORT"
+          }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "SSH_PORT=$parsedPort"
+
+      - name: Verify and reopen only the closed La Ca day
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sshDirectory = Join-Path $env:RUNNER_TEMP "tncompany-laca-$env:GITHUB_RUN_ID"
+          $privateKeyPath = Join-Path $sshDirectory "id_ed25519"
+          $knownHostsPath = Join-Path $sshDirectory "known_hosts"
+
+          New-Item -ItemType Directory -Path $sshDirectory -Force | Out-Null
+          [IO.File]::WriteAllText(
+            $privateKeyPath,
+            (($env:SSH_PRIVATE_KEY -replace "`r", "").TrimEnd() + "`n"),
+            [Text.UTF8Encoding]::new($false)
+          )
+          [IO.File]::WriteAllText(
+            $knownHostsPath,
+            (($env:SSH_KNOWN_HOSTS -replace "`r", "").TrimEnd() + "`n"),
+            [Text.UTF8Encoding]::new($false)
+          )
+
+          $runnerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          & icacls.exe $sshDirectory /inheritance:r /grant:r "*${runnerSid}:(OI)(CI)F" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Cannot secure the temporary SSH directory" }
+
+          $script = @'
+          <?php
+          require '_lib/bootstrap.php';
+          require '_lib/takeaway_shifts.php';
+          function checkState($ok,$message) { if (!$ok) throw new RuntimeException($message); }
+          function rows($sql,...$params) {
+              $q=db()->prepare($sql.' FOR UPDATE');
+              $q->execute($params);
+              return $q->fetchAll(PDO::FETCH_ASSOC);
+          }
+          $id='store_fdc85fc055836e550651eda3';
+          $day='2026-12-17';
+          $p=db();
+          $p->beginTransaction();
+          try {
+              checkState(date('Y-m-d')===$day,'date');
+              $store=takeaway_shift_lock_store($p,$id);
+              checkState($store['name']==="La C\u{00e0}" && $store['is_take_away'] && $store['takeaway_shift_enabled'] && $store['takeaway_shift_count']==2 && $store['takeaway_final_shift']==2,'store config');
+              $cycles=rows('SELECT * FROM takeaway_business_cycles WHERE store_id=? AND (business_date>=? OR closed_at IS NULL)',$id,$day);
+              checkState(count($cycles)===1 && $cycles[0]['business_date']===$day && $cycles[0]['closed_at']==='2026-12-17 16:09:53','cycle');
+              $cycle=$cycles[0]['id'];
+              $sessions=rows('SELECT * FROM takeaway_shift_sessions WHERE cycle_id=?',$cycle);
+              checkState(count($sessions)===1 && $sessions[0]['store_id']===$id && $sessions[0]['shift_number']==1 && $sessions[0]['is_final'] && $sessions[0]['shift_count']==1 && $sessions[0]['snapshot_json'],'session');
+              $shift=$sessions[0]['shift_id'];
+              $audit=function() use ($id,$shift,$day) {
+                  return [
+                      rows("SELECT * FROM cashier_shifts WHERE store_id=? AND (status='open' OR opened_at>=?)",$id,$day.' 00:00:00'),
+                      rows('SELECT * FROM bills WHERE store_id=? AND shift_id=? ORDER BY id',$id,$shift),
+                      rows('SELECT * FROM cash_vouchers WHERE store_id=? AND shift_id=? ORDER BY id',$id,$shift),
+                      rows('SELECT * FROM takeaway_shift_sessions WHERE shift_id=?',$shift)
+                  ];
+              };
+              $before=$audit();
+              checkState(count($before[0])===1 && $before[0][0]['id']===$shift && $before[0][0]['status']==='closed' && $before[0][0]['closed_at']===$cycles[0]['closed_at'],'shift');
+              $assigned=rows("SELECT u.id FROM users u JOIN user_takeaway_shifts a ON u.id=a.user_id WHERE a.store_id=? AND a.shift_number=2 AND u.username='laca_thungan2' AND u.is_active=1",$id);
+              checkState(count($assigned)===1,'assignment');
+              $q=$p->prepare('UPDATE takeaway_business_cycles SET closed_at=NULL WHERE id=? AND store_id=? AND business_date=? AND closed_at=?');
+              $q->execute([$cycle,$id,$day,$cycles[0]['closed_at']]);
+              checkState($q->rowCount()===1 && takeaway_opening_minimum($p,$id,$cycle,2,0)!==null,'opening check');
+              checkState($before===$audit(),'audit');
+              $p->commit();
+              echo "VERIFIED: cycle reopened, closed shift, bills, vouchers and report unchanged\n";
+          } catch(Throwable $e) {
+              if($p->inTransaction()) $p->rollBack();
+              echo 'Stopped: '.($e instanceof PDOException ? $e->getCode() : $e->getMessage())."\n";
+              exit(1);
+          }
+          '@
+          try {
+            $script | & ssh.exe -i $privateKeyPath -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$knownHostsPath" -p $env:SSH_PORT "$env:SSH_USER@$env:SSH_HOST" "cd /var/www/tnservice.vn/public/api && php"
+            if ($LASTEXITCODE -ne 0) { throw "Reopen failed" }
+          } finally {
+            Remove-Item -LiteralPath $privateKeyPath -Force
+          }

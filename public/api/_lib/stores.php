@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/disco_gifts.php';
+require_once __DIR__ . '/opening_cash.php';
 
 /** Upgrade existing installations without changing store IDs or historical rows. */
 function stores_ensure_schema(PDO $pdo): void
@@ -38,6 +39,7 @@ function stores_map(array $row): array
     return ['shiftReportProducts'=>json_decode($row['shift_report_products_json'] ?? '[]', true) ?: [], 'showInSwitcher'=>$visible, 'showInRevenue'=>(bool)($row['show_in_revenue']??false), 'id'=>(string)$row['id'], 'name'=>(string)$row['name'], 'address'=>(string)$row['address'],
         'takeawayShiftEnabled'=>(bool)($row['takeaway_shift_enabled']??false), 'takeawayShiftCount'=>(int)($row['takeaway_shift_count']??1), 'takeawayFinalShift'=>(int)($row['takeaway_final_shift']??1),
         'discoGiftsEnabled'=>disco_gifts_store($row) && (bool)($row['disco_gifts_enabled'] ?? true),
+        'checksOpeningCash'=>opening_cash_reserve($row['id'], $row['name']) !== null,
         'takeawayPrintingEnabled'=>(bool)$row['takeaway_printing_enabled'], 'isTakeAway'=>(bool)$row['is_take_away'], 'isActive'=>(bool)$row['is_active'], 'deletedAt'=>$row['deleted_at']];
 }
 

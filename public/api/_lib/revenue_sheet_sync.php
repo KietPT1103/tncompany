@@ -114,13 +114,14 @@ function revsheet_state(PDO $pdo,string $store,string $month): array
     return ['config'=>$config,'enabled'=>$row ? (bool)$row['enabled']:true,'days'=>$days];
 }
 
-function revsheet_sync_month(PDO $pdo,string $store,string $month,?callable $send=null,bool $force=false): array
+/** With $date, only that business day is written; other days keep their state. */
+function revsheet_sync_month(PDO $pdo,string $store,string $month,?callable $send=null,bool $force=false,?string $date=null): array
 {
     revsheet_lock($pdo);
     try {
         $state=revsheet_state($pdo,$store,$month);
         if (!$state['config'] || !$state['enabled']) return $state;
-        $pending=array_values(array_filter($state['days'],fn($day)=>$day['ready'] && ($force || $day['status']!=='synced')));
+        $pending=array_values(array_filter($state['days'],fn($day)=>$day['ready'] && ($date===null || $day['date']===$date) && ($force || $day['status']!=='synced')));
         if (!$pending) return $state;
         $config=$state['config'];$request=$send ?? 'revsheet_google';
         try {

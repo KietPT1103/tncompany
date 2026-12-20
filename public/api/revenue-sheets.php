@@ -34,6 +34,15 @@ try {
             if (!$state['config']) throw new InvalidArgumentException('Hãy lưu link Sheet trước.');
             if (!$state['enabled']) throw new InvalidArgumentException('Hãy bật và lưu đồng bộ trước.');
             respond_ok(revsheet_sync_month(db(),$store,$month,null,true));
+        } elseif (($body['action'] ?? '')==='syncDay') {
+            $date=trim((string)($body['date'] ?? ''));
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date) || substr($date,0,7)!==$month) throw new InvalidArgumentException('Ngày không thuộc tháng đang chọn.');
+            $state=revsheet_state(db(),$store,$month);
+            if (!$state['config']) throw new InvalidArgumentException('Hãy lưu link Sheet trước.');
+            if (!$state['enabled']) throw new InvalidArgumentException('Hãy bật và lưu đồng bộ trước.');
+            $day=array_column($state['days'],null,'date')[$date] ?? null;
+            if (!$day || !$day['ready']) throw new InvalidArgumentException('Ngày này chưa chốt ca cuối, chưa thể đồng bộ.');
+            respond_ok(revsheet_sync_month(db(),$store,$month,null,true,$date));
         } else respond_error('Thao tác không hợp lệ.',422);
     }
     $state=revsheet_state(db(),$store,$month);

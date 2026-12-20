@@ -1,17 +1,30 @@
 import { getAllBills, type Bill } from './billService';
-import { getAllCashVouchers, type CashVoucher } from './cashVoucherService';
+import { getAllCashVouchers, transferOutForShifts, type CashVoucher } from './cashVoucherService';
 import { getAdjustedShiftHandover, getShiftsForReport, type CashierShift, type ShiftType } from './shiftService';
 
 import { tillSummary } from '../features/stores/tillReserve';
 
 export function getDailyTillSummary(
-  shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], totalHandover: number, reserve: number
+  shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], totalHandover: number, reserve: number,
+  { showClosingShortage = false } = {},
 ) {
-  return tillSummary(shifts.map(shift => ({
+  const summary = tillSummary(shifts.map(shift => ({
     number: shift.shiftNumber ?? (shift.shiftType === 'single' ? null : Number(shift.shiftType.slice(6))),
     openingCash: shift.openingCash,
     actualHandover: getAdjustedShiftHandover(shift, bills, vouchers),
   })), reserve, totalHandover);
+  if (!showClosingShortage) return summary;
+
+  const shortages = shifts.flatMap(shift => {
+    if (shift.status !== 'closed' || shift.closingCash == null) return [];
+    const remainingCash = shift.closingCash - transferOutForShifts(vouchers, [shift.id]);
+    const shortage = reserve - remainingCash;
+    return shortage > 0 ? [`(thiếu két ${shortage.toLocaleString('vi-VN')} đ)`] : [];
+  });
+
+  return shortages.length
+    ? { amount: summary?.amount ?? totalHandover, notes: [...(summary?.notes ?? []), ...shortages] }
+    : summary;
 }
 
 export async function loadDailyReportData(options: {

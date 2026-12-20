@@ -60,6 +60,25 @@ function takeaway_shift_lock_store(PDO $pdo,string $storeId): array
     if (!$row || !$row['is_active'] || $row['deleted_at']!==null) throw new ShiftManagementError('Quầy không còn hoạt động.',409);
     return $row;
 }
+function takeaway_opening_minimum(PDO $pdo, string $storeId, string $cycleId, int $number, int $reserve): ?float
+{
+    $sql = "SELECT s.* FROM cashier_shifts s JOIN takeaway_shift_sessions t ON t.shift_id=s.id AND t.store_id=s.store_id
+            WHERE s.store_id=? AND t.cycle_id=? AND t.shift_number=? AND s.status='closed'
+            ORDER BY s.closed_at DESC, s.id DESC LIMIT 1";
+    $query = $pdo->prepare($sql . ($pdo->inTransaction() ? shift_lock_suffix($pdo) : ''));
+    $query->execute([$storeId, $cycleId, $number - 1]);
+    $previous = $query->fetch(PDO::FETCH_ASSOC);
+    if (!$previous) return null;
+
+    // Keep the reserve (or higher opening float) after payout. A short count
+    // cannot silently lower the next opening below the reconciled balance.
+    $expected = shift_cash_summary($pdo, $previous)['expected_closing_cash'];
+    $out = cash_transfers_outgoing($pdo, $storeId, $previous['id']);
+    $balance = max($expected, (float)$previous['closing_cash']) - $out;
+    $float = max($reserve, (float)$previous['opening_cash']);
+    return max(0.0, min($float, $balance));
+}
+
 /** The store row serializes all cycle open/close/configuration operations. */
 function takeaway_shift_open(PDO $pdo,string $storeId,string $cashier,string $name,array $input,?string $now=null): array
 {
@@ -117,6 +136,14 @@ function takeaway_shift_open(PDO $pdo,string $storeId,string $cashier,string $na
             $statuses=$statement->fetchAll(PDO::FETCH_COLUMN);
             if (!$statuses || in_array('open',$statuses,true)) throw new ShiftManagementError('Phải mở và đóng Ca '.$number.' trước khi mở Ca '.$shiftNumber.'.',409);
         }
+        $reserve = opening_cash_reserve($storeId, $config['name']);
+        if ($shiftNumber > 1 && $reserve !== null) {
+            $minimum = takeaway_opening_minimum($pdo, $storeId, $cycle['id'], $shiftNumber, $reserve);
+            if ($minimum === null) throw new ShiftManagementError('Chưa xác định được tiền két ca trước.', 409);
+            if ((float)$input['openingCash'] < $minimum) {
+                throw new ShiftManagementError('Tiền đầu ca phải từ '.number_format($minimum, 0, ',', '.').' đ. Vui lòng kiểm đếm lại hoặc báo quản lý nếu thiếu tiền.', 409);
+            }
+        }
         $shiftId=bin2hex(random_bytes(16));
         $pdo->prepare("INSERT INTO cashier_shifts(id,store_id,cashier_uid,cashier_name,shift_type,status,opening_cash,open_note,opened_by_device_id,opened_by_device_name,opened_at) VALUES(?,?,?,?,'single','open',?,?,?,?,?)")->execute([$shiftId,$storeId,$cashier,$name,(float)$input['openingCash'],trim((string)($input['openNote']??'')),substr((string)$input['deviceId'],0,100),substr((string)($input['deviceName']??'POS'),0,255),$now]);
         $pdo->prepare('INSERT INTO takeaway_shift_sessions(shift_id,cycle_id,store_id,shift_number,is_final,shift_count) VALUES(?,?,?,?,?,?)')->execute([$shiftId,$cycle['id'],$storeId,$shiftNumber,(int)($shiftNumber===$finalShift),$shiftCount]);
@@ -145,9 +172,7 @@ function takeaway_shift_owner(array $row,array $user): void
 
 function shift_tracks_till(string $storeId, string $name): bool
 {
-    return (bool)preg_match('/^disco[ _-]*1$/iD', trim($storeId))
-        || (bool)preg_match('/^(?:disco[ _-]*1|bậu|ba\x{0323}\x{0302}u)$/iuD', trim($name))
-        || (bool)preg_match('/^(?:(?:quầy|qua\x{0302}\x{0300}y)\s+)?c(?:à|a\x{0300}?)\s*go$/iuD', trim($name));
+    return opening_cash_reserve($storeId, $name) > 0;
 }
 
 function takeaway_cycle_totals(PDO $pdo,array $binding, bool $withTill = false): array
