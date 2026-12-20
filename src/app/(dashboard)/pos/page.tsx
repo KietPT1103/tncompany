@@ -2865,7 +2865,6 @@ export default function CafePosPage() {
             )} đ</td></tr>
             ${isBau ? `<tr><td>Tiền bàn giao dự kiến</td><td class="right">${formatCurrency(expectedHandover)} đ</td></tr>` : ""}
             <tr><td>${differenceLabel}</td><td class="right">${dailyCashSurplusText} đ</td></tr>
-            ${showNetHandover ? `<tr><td>Tiền bàn giao ròng${handoverSuffix}</td><td class="right"><strong>${formatCurrency(netHandover)} đ</strong></td></tr>` : ""}
             <tr><td>${handoverLabel}</td><td class="right"><strong>${formatCurrency(
               dailyAdjustedHandover
             )} đ</strong></td></tr>
@@ -3366,10 +3365,7 @@ export default function CafePosPage() {
         showClosingShortage: isDiscoStore && dailyReportShift !== "all",
       })
     : undefined;
-  const netHandover = expectedHandover + dailyCashSurplus;
-  const showNetHandover = isBau && netHandover !== dailyAdjustedHandover;
   const handoverLabel = !isBau ? "Tiền bàn giao"
-    : showNetHandover ? "Tổng các ca dương"
     : dailyTill ? "Trước khi bù két"
     : handoverSuffix ? "Tiền bàn giao" : "Tiền bàn giao thực tế";
   const dailyTillRevenue = dailyReport
@@ -5371,11 +5367,6 @@ export default function CafePosPage() {
                         <div className="flex justify-between"><span>Doanh thu két</span><strong>{formatCurrency(dailyTillRevenue)} đ</strong></div>
                         {isBau && <div className="flex justify-between"><span>Tiền bàn giao dự kiến</span><strong>{formatCurrency(expectedHandover)} đ</strong></div>}
                         <div className="flex justify-between"><span>{differenceLabel}</span><strong className={dailyCashSurplus < 0 ? "text-rose-700" : "text-emerald-700"}>{dailyCashSurplusText} đ</strong></div>
-                        {showNetHandover && (
-                          <div className="flex justify-between gap-2"><span>Tiền bàn giao ròng{handoverSuffix}</span>
-                            <strong className={netHandover < 0 ? "text-rose-700" : "text-sky-700"}>{formatCurrency(netHandover)} đ</strong>
-                          </div>
-                        )}
                         <div className="flex justify-between border-t pt-2"><span>{handoverLabel}{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
                         {dailyTill && (
                           <div className="flex justify-between gap-2">
