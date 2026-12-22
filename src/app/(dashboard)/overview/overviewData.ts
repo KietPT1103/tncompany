@@ -1,4 +1,5 @@
 import { isOverviewCup, type OverviewCupProductCodes } from "../../../services/overviewShiftData.ts";
+import { DISCO_GIFT_NOTE } from "../../../features/stores/discoGiftPromotion.ts";
 
 export type OverviewBill = {
   id: string;
@@ -15,6 +16,8 @@ export type OverviewBill = {
     name: string;
     quantity: number;
     lineTotal: number;
+    giftForMenuId?: string;
+    note?: string;
     countsAsCup?: boolean | null;
   }>;
 };
@@ -68,6 +71,7 @@ export type OverviewSnapshot = {
   orderCount: number;
   customerCount: number;
   cupCount: number;
+  giftCupCount: number;
   bakeryCount: number;
   cancelledCount: number;
   averageOrder: number;
@@ -298,12 +302,18 @@ export function buildOverviewSnapshot(
   const paymentTotals = { cash: 0, transfer: 0 };
   let customerCount = 0;
   let bakeryCount = 0;
+  let giftCupCount = 0;
 
   completedBills.forEach((bill) => {
     const billCustomerCount = bill.items.reduce((total, item) => {
       if (!isOverviewCup(item, cupProductCodes)) return total;
       const quantity = Number(item.quantity || 0);
-      return total + (Number.isFinite(quantity) && quantity > 0 ? quantity : 0);
+      if (!Number.isFinite(quantity) || quantity <= 0) return total;
+      // Saved bills retain the promotion note but omit giftForMenuId.
+      if (item.lineTotal === 0 && (item.giftForMenuId || item.note?.trim() === DISCO_GIFT_NOTE)) {
+        giftCupCount += quantity;
+      }
+      return total + quantity;
     }, 0);
     customerCount += billCustomerCount;
 
@@ -363,6 +373,7 @@ export function buildOverviewSnapshot(
     orderCount: completedBills.length,
     customerCount,
     cupCount: customerCount,
+    giftCupCount,
     bakeryCount,
     cancelledCount: scopedBills.length - completedBills.length,
     averageOrder: completedBills.length ? totalRevenue / completedBills.length : 0,

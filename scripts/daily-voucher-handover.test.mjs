@@ -134,7 +134,7 @@ for (const shiftType of ['all', 'shift_1']) {
 }
 console.log('PASS daily report excludes previous-day shifts and includes selected shifts beyond midnight');
 
-for (const name of ['Bậu', ' BẬU ', 'Bậu'.normalize('NFD'), 'Disco 1', 'Disco1', ' CÀ GO ', 'Cà Go'.normalize('NFD'), 'Quầy Cago']) {
+for (const name of ['Bậu', ' BẬU ', 'Bậu'.normalize('NFD'), 'Disco 1', 'Disco1', 'Disco 2', 'Disco2', ' CÀ GO ', 'Cà Go'.normalize('NFD'), 'Quầy Cago']) {
   assert.equal(till.tracksTillReserve('cart', name), true, name);
 }
 for (const name of ['Bậu 2', 'Disco 10', 'Cà Go 2', 'Cà phê', 'Tiệm Lẩu', 'Farm', undefined]) {
@@ -156,6 +156,9 @@ assert.equal(daily.getDailyTillSummary(bau, [], [transfer], service.getDailyAdju
 const caGoReserve = till.getTillReserve('cart', 'Cà Go');
 assert.equal(caGoReserve, 500000);
 assert.equal(till.getTillReserve('cart', 'Disco 1'), 1000000);
+assert.equal(till.getTillReserve('cart', 'Disco 2'), 1000000);
+assert.equal(till.getTillReserve('disco_2'), 1000000);
+assert.equal(till.getTillReserve('cart', 'Disco 20'), undefined);
 assert.equal(till.getTillReserve('disco_1', 'Cà Go'), 1000000);
 const caGo = [{id: 'b', shiftType: 'shift_2', openingCash: 386000, closingCash: 800000, status: 'closed'}];
 assert.deepEqual(daily.getDailyTillSummary(caGo, [], [], 414000, caGoReserve), {amount: 300000, notes: ['(Bù két ca 2: 114.000đ)']});

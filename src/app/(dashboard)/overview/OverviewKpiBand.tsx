@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowDownRight, ArrowUpRight, Banknote, CakeSlice, CircleDollarSign, ClipboardList, CreditCard, CupSoda, PackageCheck, XCircle } from "lucide-react";
+import { ArrowDownLeft, ArrowDownRight, ArrowUpRight, Banknote, CakeSlice, CircleDollarSign, ClipboardList, CreditCard, CupSoda, Gift, PackageCheck, XCircle } from "lucide-react";
 import type { OverviewSnapshot, OverviewVoucherTotals } from "./overviewData";
 
 const formatMoney = (value: number) =>
@@ -28,17 +28,20 @@ function ChangeLabel({ value, comparisonLabel }: { value: number | null; compari
 
 export default function OverviewKpiBand({
   snapshot,
+  showGiftCups,
   voucherTotals,
   comparisonLabel,
   revenueChange,
   orderChange,
 }: {
   snapshot: OverviewSnapshot;
+  showGiftCups: boolean;
   voucherTotals: OverviewVoucherTotals;
   comparisonLabel: string;
   revenueChange: number | null;
   orderChange: number | null;
 }) {
+  const QuantityIcon = showGiftCups ? Gift : CakeSlice;
   return (
     <section aria-labelledby="business-snapshot-title" className="overflow-hidden rounded-lg border border-slate-200 bg-white">
       <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
@@ -61,11 +64,11 @@ export default function OverviewKpiBand({
         </div>
         <div className="flex min-w-0 items-center gap-3 bg-amber-50/60 px-4 py-3 sm:px-5">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-            <CakeSlice className="h-5 w-5" aria-hidden="true" />
+            <QuantityIcon className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="truncate text-xs font-medium text-slate-500 sm:text-sm">Số bánh đã bán</p>
-            <p className="mt-0.5 text-xl font-black tabular-nums text-amber-800 sm:text-2xl">{formatNumber(snapshot.bakeryCount)}</p>
+            <p className="truncate text-xs font-medium text-slate-500 sm:text-sm">{showGiftCups ? "Số ly đã tặng" : "Số bánh đã bán"}</p>
+            <p className="mt-0.5 text-xl font-black tabular-nums text-amber-800 sm:text-2xl">{formatNumber(showGiftCups ? snapshot.giftCupCount : snapshot.bakeryCount)}</p>
           </div>
         </div>
       </div>

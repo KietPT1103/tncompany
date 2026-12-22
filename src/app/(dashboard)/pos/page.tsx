@@ -1,4 +1,4 @@
-import { closingTillEntry, getTillReserve, isBauStore, tillRowsHtml, tillSummary, type TillEntry } from '@/features/stores/tillReserve';
+import { closingTillEntry, getTillReserve, isBauStore, isDiscoTill, tillRowsHtml, tillSummary, type TillEntry } from '@/features/stores/tillReserve';
 import { printShiftSlip, usesShiftSlipPrinter } from "@/services/printShiftSlip";
 import { DiscoGiftPicker } from "@/features/stores/DiscoGiftPicker";
 import { SelectBox } from "@/components/ui/SelectBox";
@@ -300,8 +300,9 @@ export default function CafePosPage() {
   const reportStoreName = currentStore?.name;
   const tillReserve = getTillReserve(storeId, reportStoreName);
   const isBau = isBauStore(reportStoreName);
-  const isDiscoStore = isDiscoOne(storeId, reportStoreName);
-  const hasDiscoGiftPromotion = isDiscoStore && currentStore?.discoGiftsEnabled !== false;
+  const isDiscoStore = isDiscoTill(storeId, reportStoreName);
+  const isDiscoGiftStore = isDiscoOne(storeId, reportStoreName);
+  const hasDiscoGiftPromotion = isDiscoGiftStore && currentStore?.discoGiftsEnabled !== false;
   const [linkedStock,setLinkedStock]=useState<Record<string,{received:number;quantity:number}>>({});
   useEffect(()=>{let active=true;const load=()=>linkedStockRequest<{items:Array<{posCode:string;received:number;quantity:number}>}>(`/inventory-pos-stock.php?storeId=${encodeURIComponent(storeId)}`).then(data=>{if(active)setLinkedStock(Object.fromEntries(data.items.map(item=>[item.posCode,item])))}).catch(()=>{if(active)setLinkedStock({})});void load();const timer=window.setInterval(load,15000);window.addEventListener('focus',load);window.addEventListener('pos-stock-changed',load);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',load);window.removeEventListener('pos-stock-changed',load)}},[storeId]);
   const isHotpotStore = storeId === HOTPOT_STORE_ID;
@@ -1438,7 +1439,7 @@ export default function CafePosPage() {
       orderKey,
       tableNumber: tableLabel,
       items,
-      discoGifts: isDiscoStore ? draft.discoGifts ?? [] : undefined,
+      discoGifts: isDiscoGiftStore ? draft.discoGifts ?? [] : undefined,
       updatedById: user?.uid,
       updatedByName: cashierName,
       updatedByRole: role || "user",

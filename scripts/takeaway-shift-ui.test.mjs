@@ -31,7 +31,7 @@ createRoot(document.getElementById('root')).render(<App/>);
  const report={storeName:'<Xe>',storeId:'cart',businessDate:'2026-11-12',shiftId:'s',shiftNumber:10,isFinalShift:true,openedAt:'2026-11-12 23:00:00',closedAt:'2026-11-13 01:00:00',openingCash:100,closingCash:300,cashierName:'A&B',note:'<script>bad</script>',summary,cycle:{...summary,shifts:Array.from({length:12},(_,i)=>({number:i+1,worked:i!==10,actualHandover:i===9?200:0})),expectedHandover:200,actualHandover:200,difference:0}};
  const html=takeawayShiftReportHtml(report);const doc=new DOMParser().parseFromString(html,'text/html');
  const store={id:'cart-001', name:'Disco 1', isTakeAway:true, takeawayPrintingEnabled:true};
- check('Disco 1 and Bậu use the enabled bill helper',usesShiftSlipPrinter(store) && usesShiftSlipPrinter({...store,name:'Bậu'}) && !usesShiftSlipPrinter({...store,name:'Bậu 2'}) && !usesShiftSlipPrinter({...store,name:'Disco10'}) && !usesShiftSlipPrinter({...store,name:'Disco2'}) && !usesShiftSlipPrinter({...store,takeawayPrintingEnabled:false}));
+ check('Disco 1, Disco 2 and Bậu use the enabled bill helper',usesShiftSlipPrinter(store) && usesShiftSlipPrinter({...store,name:'Bậu'}) && !usesShiftSlipPrinter({...store,name:'Bậu 2'}) && !usesShiftSlipPrinter({...store,name:'Disco10'}) && usesShiftSlipPrinter({...store,name:'Disco2'}) && !usesShiftSlipPrinter({...store,takeawayPrintingEnabled:false}));
  let browserPrints=0;
  check('Cà Go uses the bill helper when enabled',usesShiftSlipPrinter({...store,name:'Cà Go'}) && !usesShiftSlipPrinter({...store,name:'Cà Go',takeawayPrintingEnabled:false}));
  await printShiftSlip('cart','s',html,true,()=>browserPrints++);
@@ -43,7 +43,7 @@ createRoot(document.getElementById('root')).render(<App/>);
  check('final report covers business day and real close time',doc.body.textContent.includes('2026-11-12')&&doc.body.textContent.includes('2026-11-13 01:00:00')&&doc.body.textContent.includes('PHIẾU KẾT CA CUỐI NGÀY'));
  check('report prints dynamic slots beyond three',doc.body.textContent.includes('Ca 10')&&doc.body.textContent.includes('Ca 12')&&doc.body.textContent.includes('Ca 11 · Chưa phát sinh'));
  check('print escapes store cashier and notes',!doc.querySelector('script')&&doc.body.textContent.includes('<Xe>')&&doc.body.textContent.includes('A&B'));
- for(const storeName of ['Bậu','Disco 1','Cà Go']){
+ for(const storeName of ['Bậu','Disco 1','Disco 2','Cà Go']){
    const reserve=storeName==='Cà Go'?500000:1000000;
    const openingCash=reserve-314000;
    const short={...report,storeName,shiftNumber:2,openingCash,closingCash:openingCash+1794000,isFinalShift:false,cycle:null};

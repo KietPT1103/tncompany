@@ -7,6 +7,9 @@ const normalizeCategory = (value: string) =>
 
 const legacyNonDrinkCategoryPrefixes = ["banh", "topping", "do an", "mon an", "thuc an"];
 
+export const showsGiftCups = (storeId: string, storeName: string) =>
+  [storeId, storeName].some(value => /^disco[ _-]*[12]$/i.test(value.trim()));
+
 export const getCupProductCodes = (products: Product[], categories: Category[], isDiscoOne: boolean) => {
   const categoriesById = new Map(categories.map((category) => [category.id, category]));
   const categoriesByName = new Map(
