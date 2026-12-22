@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { resolve } from 'node:path';
 
 const bundled = await build({
-  stdin: { contents: `export {loadOverviewReportData} from './src/services/overviewReportService'; export {buildOverviewSnapshot,calculateOverviewVoucherTotals} from './src/app/(dashboard)/overview/overviewData';`, resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: `export {buildReportShiftRows} from './src/services/overviewShiftService'; export {loadOverviewReportData} from './src/services/overviewReportService'; export {buildOverviewSnapshot,calculateOverviewVoucherTotals} from './src/app/(dashboard)/overview/overviewData';`, resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'node', alias: { '@': resolve('src') }, define: { 'import.meta.env': '{}' },
   plugins: [{ name: 'api-fixture', setup(builder) {
     builder.onResolve({ filter: /(?:services\/posApi|\.\/posApi)$/ }, () => ({ path: 'api', namespace: 'fixture' }));
@@ -53,3 +53,31 @@ const paged = await service.loadOverviewReportData(options);
 assert.deepEqual(offsets, [0, 2000], 'Overview loader fetches every page of shift bills');
 assert.equal(service.buildOverviewSnapshot(paged.bills, currentStart, options.endDate, new Set(), new Set(), paged.businessDates).totalRevenue, 2001000);
 console.log('PASS overview business day: 596000 including after midnight, previous period, vouchers, openedAt fallback, legacy entries and pagination');
+
+// 30 days plus the preceding 30, with three shifts per day.
+const shifts = Array.from({ length: 180 }, (_, i) => ({
+  id: 'shift-' + i, shiftType: 'shift_' + (i % 3 + 1), openingCash: 0,
+  businessDate: new Date(Date.UTC(2026, 9, 2 + Math.floor(i / 3))).toISOString().slice(0, 10),
+  openedAt: { seconds: Date.UTC(2026, 9, 2 + Math.floor(i / 3)) / 1000 },
+}));
+let calls = 0;
+globalThis.overviewRequest = async (resource, _, params) => {
+  calls++;
+  if (resource === 'shifts') return { items: shifts.filter(s => s.shiftType === params.shiftType) };
+  if (!params.shiftIds) {
+    assert.equal(params.unassignedOnly, 1);
+    return { items: [] };
+  }
+  const ids = params.shiftIds.split(',');
+  assert.ok(ids.length <= 50);
+  return { items: ids.map(shiftId => resource === 'bills'
+    ? { id: 'b' + shiftId, shiftId, total: 100, items: [], status: 'completed' }
+    : { id: 'v' + shiftId, shiftId, type: 'income', amount: 20 }) };
+};
+const month = await service.loadOverviewReportData({ ...options, startDate: new Date('2026-10-02T00:00:00+07:00') });
+assert.equal(month.bills.length, 180);
+const rows = service.buildReportShiftRows({ ...month, shifts: month.shifts.filter(s => s.businessDate >= '2026-11-01') });
+assert.equal(rows.length, 90);
+assert.ok(rows.every(row => row.summary.totalSales === 100 && row.summary.incomeVouchers === 20));
+assert.equal(calls, 14);
+console.log('PASS 30 days + comparison: 14 POS requests including shift summaries');

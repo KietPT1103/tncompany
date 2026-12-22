@@ -37,10 +37,18 @@ export async function loadDailyReportData(options: {
     getShiftsForReport({ storeId, startDate, endDate, shiftType: type })
   ))).flat();
   const shiftIds = shifts.map(shift => shift.id);
-  const [shiftBills, shiftVouchers] = await Promise.all([
-    shiftIds.length ? getAllBills({ storeId, shiftIds, includeCancelled: true }) : [],
-    shiftIds.length ? getAllCashVouchers({ storeId, shiftIds, includeSourceTransfers: true }) : [],
-  ]);
+  // Bound encoded UUID lists for multi-month GET requests.
+  const shiftBills: Bill[] = [];
+  const shiftVouchers: CashVoucher[] = [];
+  for (let i = 0; i < shiftIds.length; i += 50) {
+    const batch = { storeId, shiftIds: shiftIds.slice(i, i + 50) };
+    const [sales, cash] = await Promise.all([
+      getAllBills({ ...batch, includeCancelled: true }),
+      getAllCashVouchers({ ...batch, includeSourceTransfers: true }),
+    ]);
+    shiftBills.push(...sales);
+    shiftVouchers.push(...cash);
+  }
   // Calendar-only entries cannot establish which business day they belong to.
   // Keep this report strictly scoped to the selected day's shifts.
   const ids = new Set(shiftIds);

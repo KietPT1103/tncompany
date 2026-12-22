@@ -31,10 +31,10 @@ globalThis.overviewRequest = async (resource, options, params) => {
     openedAt: { seconds: new Date('2026-11-13T00:10:00+07:00').getTime() / 1000 },
   }] : [] };
   assert.equal(resource, 'bills');
-  assert.equal(params.shiftId, 'overnight');
+  assert.equal(params.shiftIds, 'overnight');
   assert.equal(params.startDate, undefined, 'Shift sales include bills beyond the calendar range');
   assert.equal(params.endDate, undefined);
-  return { items: [{ status: 'completed', total: 50000, items: [] }] };
+  return { items: [{ id: 'bill', shiftId: 'overnight', status: 'completed', total: 50000, items: [] }] };
 };
 const weekly = await service.loadOverviewWeeklyQuantity({
   storeId: 'cart', startDate: new Date('2026-11-09T00:00:00+07:00'), endDate: new Date('2026-11-15T23:59:59+07:00'),

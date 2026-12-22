@@ -359,7 +359,9 @@ function pos_filter_preparation_print_items(string $storeId, array $items): arra
 
 function pos_shift_payload(array $row): array
 {
-    $cycle = takeaway_shift_info(db(), (string)$row['id']);
+    $cycle = array_key_exists('cycle_id', $row)
+        ? ($row['cycle_id'] === null ? null : $row)
+        : takeaway_shift_info(db(), (string)$row['id']);
     return [
         'id' => (string) $row['id'],
         'storeId' => (string) $row['store_id'],
@@ -752,6 +754,7 @@ if ($method === 'GET' && $resource === 'bills') {
     ) {
         $where[] = "status<>'cancelled'";
     }
+    if (pos_bool($_GET['unassignedOnly'] ?? false)) $where[] = "(shift_id IS NULL OR shift_id='')";
     if (!empty($_GET['shiftId'])) { $where[] = 'shift_id=:shift_id'; $params['shift_id'] = trim((string) $_GET['shiftId']); }
     if (!empty($_GET['shiftIds'])) {
         $shiftIds = array_values(array_filter(array_unique(array_map('trim', explode(',', (string) $_GET['shiftIds'])))));
@@ -1007,6 +1010,7 @@ if ($method === 'GET' && $resource === 'vouchers') {
     } else {
         $where[] = 'voucher.cancelled_at IS NULL';
     }
+    if (pos_bool($_GET['unassignedOnly'] ?? false)) $where[] = "(voucher.shift_id IS NULL OR voucher.shift_id='')";
     if (!empty($_GET['shiftId'])) { $where[] = 'voucher.shift_id=:shift_id'; $params['shift_id'] = trim((string) $_GET['shiftId']); }
     if (!empty($_GET['shiftIds'])) {
         $shiftIds = array_values(array_filter(array_unique(array_map('trim', explode(',', (string) $_GET['shiftIds'])))));
@@ -1219,7 +1223,8 @@ if ($method === 'GET' && $resource === 'shifts') {
 
     if (!empty($_GET['startDate']) && !empty($_GET['endDate']) && in_array($_GET['shiftType'] ?? '', ['shift_1','shift_2','shift_3','single'], true)) {
         $statement = db()->prepare(
-            "SELECT s.* FROM cashier_shifts s
+            "SELECT s.*,t.cycle_id,t.shift_number,t.shift_count,t.is_final,c.business_date
+             FROM cashier_shifts s
              LEFT JOIN takeaway_shift_sessions t ON t.shift_id=s.id AND t.store_id=s.store_id
              LEFT JOIN takeaway_business_cycles c ON c.id=t.cycle_id AND c.store_id=s.store_id
              WHERE s.store_id=:store_id

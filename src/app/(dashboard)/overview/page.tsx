@@ -27,6 +27,7 @@ import {
   type OverviewVoucherTotals,
 } from "./overviewData";
 import {
+  buildReportShiftRows,
   loadOverviewShiftRevenue,
   loadOverviewWeeklyQuantity,
   type OverviewWeeklyQuantityRow,
@@ -105,8 +106,6 @@ export default function OverviewPage() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [voucherTotals, setVoucherTotals] = useState<OverviewVoucherTotals>({ income: 0, expense: 0 });
   const [shiftRevenue, setShiftRevenue] = useState<Awaited<ReturnType<typeof loadOverviewShiftRevenue>>>([]);
-  const [shiftLoading, setShiftLoading] = useState(true);
-  const [shiftError, setShiftError] = useState("");
   const [shiftRealtimeState, setShiftRealtimeState] = useState<RealtimeState>("connecting");
   const [cupCatalog, setCupCatalog] = useState<{ storeId: string; codes: OverviewCupProductCodes } | null>(null);
   const cupProductCodes = cupCatalog?.storeId === storeId ? cupCatalog.codes : null;
@@ -166,7 +165,14 @@ export default function OverviewPage() {
       const nextCupProductCodes = getCupProductCodes(products, categories, isDiscoOne);
       const nextConfiguredBakeryProductCodes = getConfiguredBakeryProductCodes(products, categories);
       const { bills, vouchers, businessDates } = report;
+      const first = formatDateInputValue(ranges.startDate);
+      const last = formatDateInputValue(ranges.endDate);
+      const shifts = report.shifts.filter(shift => {
+        const day = businessDates.get(shift.id);
+        return day && day >= first && day <= last && (includeSingleShifts || shift.shiftType !== "single");
+      });
       return {
+        shiftRevenue: buildReportShiftRows({ shifts, bills, vouchers }, nextCupProductCodes),
         cupProductCodes: nextCupProductCodes,
         bakeryProductCodes: nextConfiguredBakeryProductCodes,
         snapshot: buildOverviewSnapshot(
@@ -187,7 +193,7 @@ export default function OverviewPage() {
         ),
         voucherTotals: calculateOverviewVoucherTotals(vouchers, ranges.startDate, ranges.endDate, businessDates),
       };
-  }, [ranges, storeId, isDiscoOne]);
+  }, [ranges, storeId, isDiscoOne, includeSingleShifts]);
 
   useEffect(() => {
     if (!storeId) return;
@@ -197,7 +203,9 @@ export default function OverviewPage() {
       storeId,
       events: ['bill-created', 'bill-updated', 'bill-deleted', 'shifts-updated', 'vouchers-updated'],
       loader: loadOverview,
+      onState: setShiftRealtimeState,
       onChange: result => {
+        setShiftRevenue(result.shiftRevenue);
         setSnapshot(result.snapshot);
         setPreviousSnapshot(result.previousSnapshot);
         setVoucherTotals(result.voucherTotals);
@@ -215,43 +223,6 @@ export default function OverviewPage() {
     });
   }, [loadOverview, storeId, overviewReload]);
 
-  const loadShiftRevenue = useCallback(
-    () => loadOverviewShiftRevenue({
-      storeId,
-      startDate: ranges.startDate,
-      endDate: ranges.endDate,
-      cupProductCodes: cupProductCodes || new Set(),
-      includeSingleShifts,
-    }),
-    [cupProductCodes, ranges.endDate, ranges.startDate, storeId, includeSingleShifts],
-  );
-
-  useEffect(() => {
-    if (!storeId || cupProductCodes === null) {
-      setShiftRevenue([]);
-      setShiftLoading(Boolean(storeId));
-      return;
-    }
-
-    setShiftLoading(true);
-    setShiftError("");
-    return subscribeRealtimeResource({
-      storeId,
-      events: ["bill-created", "bill-updated", "bill-deleted", "shifts-updated"],
-      loader: loadShiftRevenue,
-      onChange: (rows) => {
-        setShiftRevenue(rows);
-        setShiftLoading(false);
-        setShiftError("");
-      },
-      onError: (reason) => {
-        setShiftLoading(false);
-        setShiftError(reason.message || "Không thể tải doanh thu theo ca.");
-      },
-      onState: setShiftRealtimeState,
-      fallbackMs: 30_000,
-    });
-  }, [cupProductCodes, loadShiftRevenue, storeId]);
 
   const loadWeeklyQuantity = useCallback(
     () => loadOverviewWeeklyQuantity({
@@ -381,7 +352,7 @@ export default function OverviewPage() {
         {error ? (
           <div className="flex flex-col gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between" role="alert">
             <span>{error}</span>
-            <button type="button" onClick={() => void loadOverview()} className="self-start font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 sm:self-auto">
+            <button type="button" onClick={() => setOverviewReload(value => value + 1)} className="self-start font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 sm:self-auto">
               Thử lại
             </button>
           </div>
@@ -392,7 +363,7 @@ export default function OverviewPage() {
         ) : (
           <>
             <OverviewKpiBand snapshot={snapshot} voucherTotals={voucherTotals} comparisonLabel={comparisonLabel} revenueChange={revenueChange} orderChange={orderChange} />
-            <OverviewShiftRevenue rows={shiftRevenue} loading={shiftLoading} error={shiftError} realtimeState={shiftRealtimeState} />
+            <OverviewShiftRevenue rows={shiftRevenue} loading={loading} error={error} realtimeState={shiftRealtimeState} />
             <OverviewWeeklyQuantity rows={weeklyQuantity} loading={weeklyQuantityLoading} error={weeklyQuantityError} />
             <OverviewSalesChart snapshot={snapshot} />
             <OverviewTables snapshot={snapshot} />

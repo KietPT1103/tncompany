@@ -6,8 +6,8 @@ import { loadDailyReportData } from './dailyReportService';
 export async function loadOverviewReportData(options: { storeId: string; startDate: Date; endDate: Date }) {
   const [shiftData, calendarBills, calendarVouchers] = await Promise.all([
     loadDailyReportData({ ...options, shiftType: 'all' }),
-    getAllBills({ ...options, includeCancelled: true }),
-    getAllCashVouchers(options),
+    getAllBills({ ...options, unassignedOnly: true, includeCancelled: true }),
+    getAllCashVouchers({ ...options, unassignedOnly: true }),
   ]);
   const businessDates = new Map<string, string>();
   shiftData.shifts.forEach(shift => {
@@ -20,6 +20,7 @@ export async function loadOverviewReportData(options: { storeId: string; startDa
   return {
     bills: Array.from(new Map([...calendarBills.filter(bill => !bill.shiftId), ...shiftData.bills].map(bill => [bill.id, bill])).values()),
     vouchers: Array.from(new Map([...calendarVouchers.filter(voucher => !voucher.shiftId), ...shiftData.vouchers].map(voucher => [voucher.id, voucher])).values()),
+    shifts: shiftData.shifts,
     businessDates,
   };
 }
