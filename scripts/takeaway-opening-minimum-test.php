@@ -4,7 +4,7 @@ require __DIR__.'/takeaway-business-shifts-test.php';
 require_once __DIR__.'/../public/api/_lib/stores.php';
 
 $store = ['id'=>'cart', 'address'=>'', 'is_active'=>1, 'deleted_at'=>null, 'is_take_away'=>1, 'takeaway_printing_enabled'=>0, 'takeaway_shift_enabled'=>1];
-foreach (['Disco 10', 'Bậu 2', 'Cà Go 2', 'La Cà 2', 'Lóc Cóc 2', 'Lẩu', 'Bakery'] as $name) {
+foreach (['Disco 20', 'Disco 10', 'Bậu 2', 'Cà Go 2', 'La Cà 2', 'Lóc Cóc 2', 'Lẩu', 'Bakery'] as $name) {
     check(opening_cash_reserve('cart', $name) === null, "Unexpected opening rule for $name");
     check(!stores_map($store + ['name'=>$name])['checksOpeningCash'], "Unexpected POS check for $name");
 }
@@ -28,7 +28,7 @@ foreach ([0, 909000, 924999] as $amount) {
     check(!$p->inTransaction(), 'Rejected opening releases the transaction');
 }
 $setName = $p->prepare("UPDATE stores SET name=? WHERE id='cart'");
-foreach (['Disco 1'=>1000000, 'Bậu'=>1000000, 'Cà Go'=>500000, 'La Cà'=>0, 'Lóc Cóc'=>0, 'Disco 2'=>0] as $name=>$reserve) {
+foreach (['Disco 1'=>1000000, 'Bậu'=>1000000, 'Cà Go'=>500000, 'La Cà'=>0, 'Lóc Cóc'=>0, 'Disco 2'=>1000000] as $name=>$reserve) {
     $setName->execute([$name]);
     check(stores_map($store + ['name'=>$name])['checksOpeningCash'], "Missing POS check for $name");
     check(opening_cash_reserve('cart', $name) === $reserve, "Wrong reserve for $name");

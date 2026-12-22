@@ -45,6 +45,23 @@ export async function correctShift(storeId: string, input: { id: string; opening
 /** Raw closed cash already includes incoming vouchers. Only source withdrawals are derived. */
 const netCashFlow = (summary: ShiftSummary) => summary.cashSales + summary.incomeVouchers - summary.expenseVouchers;
 
+export function reconcileDailyCash(shifts: CashierShift[], bills: Bill[], vouchers: CashVoucher[], includeShortages: boolean) {
+  let difference = 0;
+  let expectedHandover = -transferOutForShifts(vouchers, shifts.map(shift => shift.id));
+  for (const shift of shifts) {
+    const summary = summarizeBillsForShift(
+      bills.filter(b => b.shiftId === shift.id),
+      Number(shift.openingCash || 0),
+      vouchers.filter(v => v.shiftId === shift.id),
+    );
+    expectedHandover += netCashFlow(summary);
+    if (shift.status !== 'closed' || shift.closingCash == null) continue;
+    const delta = shift.closingCash - summary.expectedClosingCash;
+    difference += includeShortages ? delta : Math.max(0, delta);
+  }
+  return { difference, expectedHandover };
+}
+
 function getRawShiftHandover(shift: CashierShift, bills: Bill[], vouchers: CashVoucher[]): number {
   const base = shift.status === "closed" && shift.closingCash !== null && shift.closingCash !== undefined
     ? Number(shift.closingCash) - Number(shift.openingCash || 0)

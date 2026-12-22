@@ -1,10 +1,10 @@
-import { isDiscoOne } from './discoGiftPromotion';
-
 export const STANDARD_TILL_RESERVE = 1_000_000;
+export const isDiscoTill = (id: string, name = '') =>
+  [id, name].some(value => /^(?:quầy\s+)?disco[ _-]*[12]$/i.test(value.trim()));
 export const isBauStore = (name?: string) => name?.trim().normalize().toLowerCase() === 'bậu';
 const isCaGoStore = (name = '') => /^(?:quầy\s+)?c[aà]\s*go$/i.test(name.trim().normalize());
 export function getTillReserve(id: string, name?: string): number | undefined {
-  if (isBauStore(name) || isDiscoOne(id, name)) return STANDARD_TILL_RESERVE;
+  if (isBauStore(name) || isDiscoTill(id, name)) return STANDARD_TILL_RESERVE;
   if (isCaGoStore(name)) return 500_000;
 }
 

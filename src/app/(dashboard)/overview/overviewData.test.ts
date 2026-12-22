@@ -7,11 +7,32 @@ import {
   getOverviewDateRanges,
   getOverviewComparisonLabel,
 } from "./overviewData.ts";
-import { getCupProductCodes } from "./overviewCupProducts.ts";
+import { getCupProductCodes, showsGiftCups } from "./overviewCupProducts.ts";
+import { DISCO_GIFT_NOTE } from "../../../features/stores/discoGiftPromotion.ts";
 import { countCupsForOverview } from "../../../services/overviewShiftData.ts";
 
 const timestamp = (value: string) => ({
   seconds: Math.floor(new Date(value).getTime() / 1000),
+});
+
+test("only Disco 1 and 2 replace the bakery metric", () => {
+  for (const name of ["Disco 1", " Disco 2 ", "DISCO-2", "Disco1"]) assert.ok(showsGiftCups("store", name));
+  assert.ok(showsGiftCups("disco_2", ""));
+  for (const name of ["Disco 10", "Disco 20", "Bậu", "La Cà"]) assert.equal(showsGiftCups("store", name), false);
+});
+
+test("gift cups count quantities on valid bills without changing total cups", () => {
+  const gift = { menuId: "tea", name: "Trà", quantity: 2, lineTotal: 0, note: DISCO_GIFT_NOTE };
+  const bill = {
+    id: "one", total: 30000, createdAt: timestamp("2026-12-12T12:00:00+07:00"),
+    items: [gift, { ...gift, quantity: 1, note: "", giftForMenuId: "tea" },
+      { ...gift, lineTotal: 30000 }, { ...gift, note: "" }, { ...gift, menuId: "topping" }],
+  };
+  const snapshot = buildOverviewSnapshot([bill, { ...bill, id: "void", status: "cancelled" }],
+    new Date("2026-12-12T00:00:00+07:00"), new Date("2026-12-12T23:59:59+07:00"), new Set(), new Set(["tea"]));
+  assert.equal(snapshot.giftCupCount, 3);
+  assert.equal(snapshot.cupCount, 7);
+  assert.equal(snapshot.totalRevenue, 30000);
 });
 
 test("Disco 1 counts uncategorized drinks on completed bills across overview and shift reports", () => {

@@ -1,4 +1,4 @@
-import { closingTillEntry, getTillReserve, tillRowsHtml, tillSummary, type TillEntry } from '@/features/stores/tillReserve';
+import { closingTillEntry, getTillReserve, isBauStore, isDiscoTill, tillRowsHtml, tillSummary, type TillEntry } from '@/features/stores/tillReserve';
 import { printShiftSlip, usesShiftSlipPrinter } from "@/services/printShiftSlip";
 import { DiscoGiftPicker } from "@/features/stores/DiscoGiftPicker";
 import { SelectBox } from "@/components/ui/SelectBox";
@@ -94,6 +94,7 @@ import {
   getOpeningCashMinimum,
   getShiftHandoverAmount,
   getDailyAdjustedHandover,
+  reconcileDailyCash,
   getShiftsForReport,
   openShift,
   ShiftSummary,
@@ -298,8 +299,10 @@ export default function CafePosPage() {
   const currentStore = stores.find(store => store.id === storeId);
   const reportStoreName = currentStore?.name;
   const tillReserve = getTillReserve(storeId, reportStoreName);
-  const isDiscoStore = isDiscoOne(storeId, reportStoreName);
-  const hasDiscoGiftPromotion = isDiscoStore && currentStore?.discoGiftsEnabled !== false;
+  const isBau = isBauStore(reportStoreName);
+  const isDiscoStore = isDiscoTill(storeId, reportStoreName);
+  const isDiscoGiftStore = isDiscoOne(storeId, reportStoreName);
+  const hasDiscoGiftPromotion = isDiscoGiftStore && currentStore?.discoGiftsEnabled !== false;
   const [linkedStock,setLinkedStock]=useState<Record<string,{received:number;quantity:number}>>({});
   useEffect(()=>{let active=true;const load=()=>linkedStockRequest<{items:Array<{posCode:string;received:number;quantity:number}>}>(`/inventory-pos-stock.php?storeId=${encodeURIComponent(storeId)}`).then(data=>{if(active)setLinkedStock(Object.fromEntries(data.items.map(item=>[item.posCode,item])))}).catch(()=>{if(active)setLinkedStock({})});void load();const timer=window.setInterval(load,15000);window.addEventListener('focus',load);window.addEventListener('pos-stock-changed',load);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',load);window.removeEventListener('pos-stock-changed',load)}},[storeId]);
   const isHotpotStore = storeId === HOTPOT_STORE_ID;
@@ -1436,7 +1439,7 @@ export default function CafePosPage() {
       orderKey,
       tableNumber: tableLabel,
       items,
-      discoGifts: isDiscoStore ? draft.discoGifts ?? [] : undefined,
+      discoGifts: isDiscoGiftStore ? draft.discoGifts ?? [] : undefined,
       updatedById: user?.uid,
       updatedByName: cashierName,
       updatedByRole: role || "user",
@@ -2861,8 +2864,9 @@ export default function CafePosPage() {
             <tr><td>Doanh thu két</td><td class="right">${formatCurrency(
               dailyTillRevenue
             )} đ</td></tr>
-            <tr><td>Tiền dư</td><td class="right">${dailyCashSurplusText} đ</td></tr>
-            <tr><td>Tiền bàn giao</td><td class="right"><strong>${formatCurrency(
+            ${isBau ? `<tr><td>Tiền bàn giao dự kiến</td><td class="right">${formatCurrency(expectedHandover)} đ</td></tr>` : ""}
+            <tr><td>${differenceLabel}</td><td class="right">${dailyCashSurplusText} đ</td></tr>
+            <tr><td>${handoverLabel}</td><td class="right"><strong>${formatCurrency(
               dailyAdjustedHandover
             )} đ</strong></td></tr>
             ${tillRowsHtml(dailyTill)}
@@ -3349,21 +3353,11 @@ export default function CafePosPage() {
     () => dailyReportShifts.reduce((total, shift) => total + Number(shift.openingCash || 0), 0),
     [dailyReportShifts]
   );
-  const dailyCashSurplus = useMemo(
-    () =>
-      dailyReportShifts.reduce((total, shift) => {
-        if (shift.closingCash === null || shift.closingCash === undefined) return total;
-        const shiftSummary = summarizeBillsForShift(
-          dailyReportBills.filter((bill) => bill.shiftId === shift.id),
-          Number(shift.openingCash || 0),
-          dailyReportVouchers.filter((voucher) => voucher.shiftId === shift.id)
-        );
-        const difference = Number(shift.closingCash) - shiftSummary.expectedClosingCash;
-        // Disco reconciles the day as a whole: a short shift offsets another shift's surplus.
-        return total + (isDiscoStore ? difference : Math.max(0, difference));
-      }, 0),
-    [dailyReportBills, dailyReportShifts, dailyReportVouchers, isDiscoStore]
+  const { difference: dailyCashSurplus, expectedHandover } = useMemo(
+    () => reconcileDailyCash(dailyReportShifts, dailyReportBills, dailyReportVouchers, isDiscoStore || isBau),
+    [dailyReportShifts, dailyReportBills, dailyReportVouchers, isDiscoStore, isBau]
   );
+  const differenceLabel = isBau ? "Tiền dư/thiếu" : "Tiền dư";
   const dailyCashSurplusText = `${dailyCashSurplus < 0 ? "-" : "+"}${formatCurrency(Math.abs(dailyCashSurplus))}`;
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all", isDiscoStore);
   const handoverSuffix = dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : "";
@@ -3372,6 +3366,9 @@ export default function CafePosPage() {
         showClosingShortage: isDiscoStore && dailyReportShift !== "all",
       })
     : undefined;
+  const handoverLabel = !isBau ? "Tiền bàn giao"
+    : dailyTill ? "Trước khi bù két"
+    : handoverSuffix ? "Tiền bàn giao" : "Tiền bàn giao thực tế";
   const dailyTillRevenue = dailyReport
     ? dailyOpeningCash + dailyReport.cashSales + dailyReport.incomeVouchers - dailyReport.expenseVouchers
     : dailyOpeningCash;
@@ -5369,8 +5366,9 @@ export default function CafePosPage() {
                         <div className="flex justify-between"><span>Chuyển khoản</span><strong>{formatCurrency(dailyReport.transferSales)} đ</strong></div>
                         <div className="border-t pt-2 flex justify-between"><span>Tiền đầu ca</span><strong>{formatCurrency(dailyOpeningCash)} đ</strong></div>
                         <div className="flex justify-between"><span>Doanh thu két</span><strong>{formatCurrency(dailyTillRevenue)} đ</strong></div>
-                        <div className="flex justify-between"><span>Tiền dư</span><strong className={dailyCashSurplus < 0 ? "text-rose-700" : "text-emerald-700"}>{dailyCashSurplusText} đ</strong></div>
-                        <div className="flex justify-between border-t pt-2"><span>Tiền bàn giao{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
+                        {isBau && <div className="flex justify-between"><span>Tiền bàn giao dự kiến</span><strong>{formatCurrency(expectedHandover)} đ</strong></div>}
+                        <div className="flex justify-between"><span>{differenceLabel}</span><strong className={dailyCashSurplus < 0 ? "text-rose-700" : "text-emerald-700"}>{dailyCashSurplusText} đ</strong></div>
+                        <div className="flex justify-between border-t pt-2"><span>{handoverLabel}{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
                         {dailyTill && (
                           <div className="flex justify-between gap-2">
                             <span>

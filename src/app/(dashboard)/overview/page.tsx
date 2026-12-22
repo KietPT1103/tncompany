@@ -10,7 +10,7 @@ import { getCategories, type Category } from "@/services/categoryService";
 import { useStore } from "@/context/StoreContext";
 import OverviewKpiBand from "./OverviewKpiBand";
 import OverviewSalesChart from "./OverviewSalesChart";
-import { getCupProductCodes } from "./overviewCupProducts";
+import { getCupProductCodes, showsGiftCups } from "./overviewCupProducts";
 import type { OverviewCupProductCodes } from "@/services/overviewShiftData";
 import OverviewTables from "./OverviewTables";
 import OverviewShiftRevenue from "./OverviewShiftRevenue";
@@ -362,7 +362,7 @@ export default function OverviewPage() {
           <OverviewSkeleton />
         ) : (
           <>
-            <OverviewKpiBand snapshot={snapshot} voucherTotals={voucherTotals} comparisonLabel={comparisonLabel} revenueChange={revenueChange} orderChange={orderChange} />
+            <OverviewKpiBand snapshot={snapshot} showGiftCups={showsGiftCups(storeId, storeName)} voucherTotals={voucherTotals} comparisonLabel={comparisonLabel} revenueChange={revenueChange} orderChange={orderChange} />
             <OverviewShiftRevenue rows={shiftRevenue} loading={loading} error={error} realtimeState={shiftRealtimeState} />
             <OverviewWeeklyQuantity rows={weeklyQuantity} loading={weeklyQuantityLoading} error={weeklyQuantityError} />
             <OverviewSalesChart snapshot={snapshot} />
