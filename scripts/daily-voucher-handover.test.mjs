@@ -103,6 +103,21 @@ const daily = await load('src/services/dailyReportService.ts');
     notes: ['(Bù két ca 2: 114.000đ)', '(Bù két ca 3: 200.000đ)'],
   });
 }
+{
+  // Disco 1 21/12: shift 2 leaves the till 378,000 short and shift 3 tops it up.
+  const shifts = [[1000000, 1000000], [1000000, 622000], [622000, 1502000]].map(([openingCash, closingCash], i) => ({
+    id: String(i + 1), shiftType: `shift_${i + 1}`, status: 'closed', openingCash, closingCash,
+  }));
+  const net = service.getDailyAdjustedHandover(shifts, [], [], true, true);
+  const gross = service.getDailyAdjustedHandover(shifts, [], [], true);
+  assert.equal(net, 502000);
+  assert.deepEqual(daily.getDailyTillSummary(shifts, [], [], gross, 1000000), {
+    amount: 502000, notes: ['(Bù két ca 3: 378.000đ)'],
+  }, 'Top-up is deducted once from the gross handover');
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync('src/app/(dashboard)/pos/page.tsx', 'utf8'),
+    /getDailyTillSummary\([^)]*dailyGrossHandover/, 'Report passes the gross, not net, total');
+}
 const requestedShiftTypes = new Set();
 globalThis.dailyRequest = async (resource, options, params) => {
   if (resource === 'shifts') {
