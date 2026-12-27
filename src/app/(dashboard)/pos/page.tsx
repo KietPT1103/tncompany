@@ -3361,8 +3361,11 @@ export default function CafePosPage() {
   const dailyCashSurplusText = `${dailyCashSurplus < 0 ? "-" : "+"}${formatCurrency(Math.abs(dailyCashSurplus))}`;
   const dailyAdjustedHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all", isDiscoStore);
   const handoverSuffix = dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : "";
+  // Top-ups are deducted from cash handed over by surplus shifts. The net Disco total already
+  // includes the short shift, so using it here would deduct the same shortage twice.
+  const dailyGrossHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyReportShift === "all");
   const dailyTill = tillReserve !== undefined
-    ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyAdjustedHandover, tillReserve, {
+    ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyGrossHandover, tillReserve, {
         showClosingShortage: isDiscoStore && dailyReportShift !== "all",
       })
     : undefined;
