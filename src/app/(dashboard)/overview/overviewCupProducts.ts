@@ -10,7 +10,7 @@ const legacyNonDrinkCategoryPrefixes = ["banh", "topping", "do an", "mon an", "t
 export const showsGiftCups = (storeId: string, storeName: string) =>
   [storeId, storeName].some(value => /^disco[ _-]*[12]$/i.test(value.trim()));
 
-export const getCupProductCodes = (products: Product[], categories: Category[], isDiscoOne: boolean) => {
+export const getCupProductCodes = (products: Product[], categories: Category[], isDiscoCounter: boolean) => {
   const categoriesById = new Map(categories.map((category) => [category.id, category]));
   const categoriesByName = new Map(
     categories.map((category) => [normalizeCategory(category.name), category]),
@@ -22,13 +22,13 @@ export const getCupProductCodes = (products: Product[], categories: Category[], 
     const category = categoriesById.get(product.category || "")
       || categoriesByName.get(normalizeCategory(categoryValue));
     if (category?.isCupCountConfigured === true) {
-      if (isDiscoOne && category.countsAsCup === true) correctedCodes.add(product.product_code);
+      if (isDiscoCounter && category.countsAsCup === true) correctedCodes.add(product.product_code);
       return category.countsAsCup === true;
     }
 
     const categoryName = normalizeCategory(category?.name || categoryValue);
     if (!categoryName) {
-      if (!isDiscoOne) return false;
+      if (!isDiscoCounter) return false;
       const name = normalizeSearchText(product.product_name);
       if (/^(?:topping|banh|thach|tran chau)(?:\s|$)/.test(name)) return false;
       return normalizeCategory(product.unit || "") === "ly"

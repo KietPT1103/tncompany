@@ -2,7 +2,7 @@ import { closingTillEntry, getTillReserve, isBauStore, isDiscoTill, tillRowsHtml
 import { printShiftSlip, usesShiftSlipPrinter } from "@/services/printShiftSlip";
 import { DiscoGiftPicker } from "@/features/stores/DiscoGiftPicker";
 import { SelectBox } from "@/components/ui/SelectBox";
-import { discoGiftReceiptItems, getDiscoGiftLines, isDiscoOne, type DiscoGiftChoice } from "@/features/stores/discoGiftPromotion";
+import { discoGiftReceiptItems, getDiscoGiftLines, supportsDiscoGifts, type DiscoGiftChoice } from "@/features/stores/discoGiftPromotion";
 import { shiftHandoverReportHtml } from '@/features/stores/shiftHandoverReport';
 import { getDailyTillSummary, loadDailyReportData } from '@/services/dailyReportService';
 import { closedShiftHandoverHtml } from '@/features/stores/closedShiftHandover';
@@ -301,7 +301,7 @@ export default function CafePosPage() {
   const tillReserve = getTillReserve(storeId, reportStoreName);
   const isBau = isBauStore(reportStoreName);
   const isDiscoStore = isDiscoTill(storeId, reportStoreName);
-  const isDiscoGiftStore = isDiscoOne(storeId, reportStoreName);
+  const isDiscoGiftStore = supportsDiscoGifts(storeId, reportStoreName);
   const hasDiscoGiftPromotion = isDiscoGiftStore && currentStore?.discoGiftsEnabled !== false;
   const [linkedStock,setLinkedStock]=useState<Record<string,{received:number;quantity:number}>>({});
   useEffect(()=>{let active=true;const load=()=>linkedStockRequest<{items:Array<{posCode:string;received:number;quantity:number}>}>(`/inventory-pos-stock.php?storeId=${encodeURIComponent(storeId)}`).then(data=>{if(active)setLinkedStock(Object.fromEntries(data.items.map(item=>[item.posCode,item])))}).catch(()=>{if(active)setLinkedStock({})});void load();const timer=window.setInterval(load,15000);window.addEventListener('focus',load);window.addEventListener('pos-stock-changed',load);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',load);window.removeEventListener('pos-stock-changed',load)}},[storeId]);
@@ -2187,7 +2187,7 @@ export default function CafePosPage() {
     const hasGiftItems = receiptData.items.some(item => item.giftForMenuId);
     if (hasGiftItems && !hasDiscoGiftPromotion) {
       setShowReceipt(false);
-      alert("Quầy Disco 1 đã tắt Mua 1 tặng 1. Vui lòng kiểm tra lại giỏ hàng.");
+      alert(`Quầy ${reportStoreName ?? "này"} đã tắt Mua 1 tặng 1. Vui lòng kiểm tra lại giỏ hàng.`);
       return;
     }
     let paymentCompleted = false;

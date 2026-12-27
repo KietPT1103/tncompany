@@ -84,7 +84,7 @@ const getConfiguredBakeryProductCodes = (products: Product[], categories: Catego
 
 export default function OverviewPage() {
   const { storeId, storeName, stores } = useStore();
-  const isDiscoOne = [storeId, storeName].some(value => /^disco[ _-]*1$/i.test(value.trim()));
+  const isDiscoCounter = showsGiftCups(storeId, storeName);
   const includeSingleShifts = stores.some(store => store.id === storeId && store.isTakeAway && store.takeawayShiftEnabled);
   const [rangePreset, setRangePreset] = useState<OverviewRangePreset>("today");
   const [customRange, setCustomRange] = useState<OverviewCustomRange>({ startDate: new Date(), endDate: new Date() });
@@ -128,7 +128,7 @@ export default function OverviewPage() {
         getAllProducts(storeId),
         getCategories(storeId),
       ]);
-      const cups = getCupProductCodes(products, categories, isDiscoOne);
+      const cups = getCupProductCodes(products, categories, isDiscoCounter);
       const shifts = await loadOverviewShiftRevenue({ ...options, cupProductCodes: cups, includeSingleShifts });
       const [{ buildOverviewRangeWorkbook, writeOverviewRangeWorkbook }, { downloadExcelBuffer }] = await Promise.all([
         import("./overviewExcelExport"),
@@ -162,7 +162,7 @@ export default function OverviewPage() {
         getCategories(storeId).catch(() => [] as Category[]),
       ]);
       const bakeryProductCodes = getBakeryProductCodes(products, categories);
-      const nextCupProductCodes = getCupProductCodes(products, categories, isDiscoOne);
+      const nextCupProductCodes = getCupProductCodes(products, categories, isDiscoCounter);
       const nextConfiguredBakeryProductCodes = getConfiguredBakeryProductCodes(products, categories);
       const { bills, vouchers, businessDates } = report;
       const first = formatDateInputValue(ranges.startDate);
@@ -193,7 +193,7 @@ export default function OverviewPage() {
         ),
         voucherTotals: calculateOverviewVoucherTotals(vouchers, ranges.startDate, ranges.endDate, businessDates),
       };
-  }, [ranges, storeId, isDiscoOne, includeSingleShifts]);
+  }, [ranges, storeId, isDiscoCounter, includeSingleShifts]);
 
   useEffect(() => {
     if (!storeId) return;
@@ -362,7 +362,7 @@ export default function OverviewPage() {
           <OverviewSkeleton />
         ) : (
           <>
-            <OverviewKpiBand snapshot={snapshot} showGiftCups={showsGiftCups(storeId, storeName)} voucherTotals={voucherTotals} comparisonLabel={comparisonLabel} revenueChange={revenueChange} orderChange={orderChange} />
+            <OverviewKpiBand snapshot={snapshot} showGiftCups={isDiscoCounter} voucherTotals={voucherTotals} comparisonLabel={comparisonLabel} revenueChange={revenueChange} orderChange={orderChange} />
             <OverviewShiftRevenue rows={shiftRevenue} loading={loading} error={error} realtimeState={shiftRealtimeState} />
             <OverviewWeeklyQuantity rows={weeklyQuantity} loading={weeklyQuantityLoading} error={weeklyQuantityError} />
             <OverviewSalesChart snapshot={snapshot} />
