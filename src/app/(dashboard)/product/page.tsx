@@ -16,7 +16,7 @@ import {
   syncBasicCatalog,
   type BasicCatalogSyncPreview,
 } from "@/services/products";
-import { parseKiotVietBasicCatalog, type BasicCatalogItem } from "@/lib/kiotVietBasicCatalog";
+import { parseKiotVietBasicCatalog, parseSellingMenu, type BasicCatalogItem } from "@/lib/kiotVietBasicCatalog";
 import {
   addCategory,
   Category,
@@ -187,94 +187,12 @@ const parseNumberInput = (value: string) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const normalizeExcelHeader = (value: unknown) =>
-  String(value ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .trim();
-
-const parseExcelNumber = (value: unknown) => {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : null;
-  }
-
-  if (typeof value !== "string") {
-    return null;
-  }
-
-  const normalized = value
-    .replace(/\s/g, "")
-    .replace(/,/g, "")
-    .replace(/[^\d.-]/g, "");
-  if (!normalized) {
-    return null;
-  }
-
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
-const parseExcelBoolean = (value: unknown, fallback = true) => {
-  if (typeof value === "boolean") {
-    return value;
-  }
-
-  if (typeof value === "number") {
-    return value !== 0;
-  }
-
-  const normalized = String(value ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/đ/g, "d")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-
-  if (!normalized) {
-    return fallback;
-  }
-
-  if (["1", "true", "co", "yes", "dang kinh doanh"].includes(normalized)) {
-    return true;
-  }
-
-  if (["0", "false", "khong", "no", "ngung kinh doanh"].includes(normalized)) {
-    return false;
-  }
-
-  return fallback;
-};
-
-const parseComponentCell = (value: unknown) => {
-  const raw = String(value ?? "").trim();
-  if (!raw) {
-    return [];
-  }
-
-  return raw
-    .split("|")
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .map((entry) => {
-      const [productCodeRaw, quantityRaw] = entry.split(":");
-      const productCode = String(productCodeRaw ?? "").trim();
-      const quantity = parseExcelNumber(quantityRaw);
-
-      if (!productCode || !quantity || quantity <= 0) {
-        return null;
-      }
-
-      return {
-        productCode,
-        quantity,
-      };
-    })
-    .filter((item): item is { productCode: string; quantity: number } =>
-      Boolean(item),
-    );
-};
+async function readProductRows(file: File) {
+  const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  if (!sheet) throw new Error("File không có trang tính.");
+  return XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "", raw: true });
+}
 
 function ProductModal({
   open,
@@ -1050,7 +968,7 @@ export default function ProductsPage() {
     setProducts(items.filter((item) => {
       if (item.itemType === "ingredient") return false;
       if (!canManageProducts && item.isSelling === false) return false;
-      const category = normalizeExcelHeader(item.categoryName || item.category || "");
+      const category = adminSearchText(item.categoryName || item.category || "");
       return category !== "nguyen lieu" && category !== "nguyenlieu";
     }));
   }
@@ -1182,10 +1100,7 @@ export default function ProductsPage() {
     setSyncError("");
     try {
       if (file.size > 20 * 1024 * 1024) throw new Error("File Excel vượt quá 20 MB.");
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      if (!sheet) throw new Error("File không có trang tính.");
-      const items = parseKiotVietBasicCatalog(XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "" }));
+      const items = parseKiotVietBasicCatalog(await readProductRows(file));
       const preview = await syncBasicCatalog(items, storeId);
       if (request !== syncRequest.current) return;
       setCatalogSync({ fileName: file.name, storeId, storeName, items, preview });
@@ -1233,127 +1148,19 @@ export default function ProductsPage() {
 
   async function handleImport(file: File) {
     setImporting(true);
-
     try {
-      const reader = new FileReader();
-      reader.onload = async (event) => {
-        try {
-          const data = new Uint8Array(event.target?.result as ArrayBuffer);
-          const workbook = XLSX.read(data, { type: "array" });
-          const sheet = workbook.Sheets[workbook.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-            header: 1,
-            defval: "",
-          });
-
-          const headerIndex = rows.findIndex((row) => {
-            if (!Array.isArray(row)) return false;
-            return row.some((cell) =>
-              normalizeExcelHeader(cell).includes("ma mon"),
-            );
-          });
-
-          if (headerIndex === -1) {
-            alert("Không tìm thấy header Excel.");
-            return;
-          }
-
-          const headerRow = rows[headerIndex] || [];
-          const dataRows = rows.slice(headerIndex + 1);
-          const codeIdx = headerRow.findIndex((cell) =>
-            normalizeExcelHeader(cell).includes("ma mon"),
-          );
-          const nameIdx = headerRow.findIndex((cell) =>
-            normalizeExcelHeader(cell).includes("ten mon"),
-          );
-          const categoryIdx = headerRow.findIndex((cell) =>
-            normalizeExcelHeader(cell).includes("nhom mon"),
-          );
-          const priceIdx = headerRow.findIndex((cell) =>
-            normalizeExcelHeader(cell).includes("gia ban"),
-          );
-          const isSellingIdx = headerRow.findIndex((cell) =>
-            normalizeExcelHeader(cell).includes("dang kinh doanh"),
-          );
-          const isSaleAllowedIdx = headerRow.findIndex((cell) =>
-            normalizeExcelHeader(cell).includes("cho phep ban"),
-          );
-
-          if (codeIdx < 0 || nameIdx < 0 || priceIdx < 0) {
-            alert("File phải có các cột Mã món, Tên món và Giá bán.");
-            return;
-          }
-
-          const mapped = dataRows
-            .filter((row) => {
-              const code = codeIdx >= 0 ? row[codeIdx] : row[0];
-              const name = nameIdx >= 0 ? row[nameIdx] : row[1];
-              return (
-                String(code ?? "").trim() !== "" &&
-                String(name ?? "").trim() !== ""
-              );
-            })
-            .map((row) => {
-              const categoryName = categoryIdx >= 0 ? row[categoryIdx] : "";
-              const parsedPrice =
-                priceIdx >= 0 ? parseExcelNumber(row[priceIdx]) : null;
-              const normalizedCategory =
-                typeof categoryName === "string" ? categoryName.trim() : "";
-              const matchedCategoryId =
-                categories.find(
-                  (category) =>
-                    category.name.toLowerCase() ===
-                    normalizedCategory.toLowerCase(),
-                )?.id || normalizedCategory;
-
-              return {
-                product_code: String(
-                  codeIdx >= 0 ? row[codeIdx] : row[0],
-                ).trim(),
-                product_name: String(
-                  nameIdx >= 0 ? row[nameIdx] : row[1],
-                ).trim(),
-                category: matchedCategoryId,
-                price: Number.isFinite(parsedPrice)
-                  ? Number(parsedPrice)
-                  : null,
-                isSelling:
-                  (isSellingIdx < 0 ||
-                    parseExcelBoolean(row[isSellingIdx], true)) &&
-                  (isSaleAllowedIdx < 0 ||
-                    parseExcelBoolean(row[isSaleAllowedIdx], true)),
-              };
-            });
-
-          if (mapped.length === 0) {
-            alert("File Excel không có dòng hàng hoá hợp lệ để import.");
-            return;
-          }
-
-          const result = await upsertSellingProductsFromExcel(mapped, storeId);
-          setCurrentPage(1);
-          await loadProducts();
-          alert(
-            `Đã import ${result.importedCount} món: ${result.sellingCount} món được bán và ${result.stoppedCount} món tạm ẩn khỏi POS.`,
-          );
-        } catch (error) {
-          console.error(error);
-          alert("Không thể import file Excel.");
-        } finally {
-          setImporting(false);
-        }
-      };
-
-      reader.onerror = () => {
-        setImporting(false);
-        alert("Không đọc được file Excel.");
-      };
-
-      reader.readAsArrayBuffer(file);
+      const items = parseSellingMenu(await readProductRows(file));
+      const result = await upsertSellingProductsFromExcel(items, storeId);
+      setCurrentPage(1);
+      await Promise.all([loadProducts(), loadCategories()]);
+      alert(
+        `Đã import ${result.importedCount} món: ${result.sellingCount} món được bán và ${result.stoppedCount} món tạm ẩn khỏi POS.`,
+      );
     } catch (error) {
       console.error(error);
+      alert(error instanceof Error ? error.message : "Không thể import file Excel.");
+    } finally {
       setImporting(false);
-      alert("Không thể import file Excel.");
     }
   }
 
@@ -1884,7 +1691,7 @@ export default function ProductsPage() {
             <p className="text-sm font-semibold text-slate-900">{catalogSync.preview.totalCount} dòng: thêm mới {catalogSync.preview.createdCount} · cập nhật {catalogSync.preview.updatedCount} · không đổi {catalogSync.preview.unchangedCount} · bỏ qua {catalogSync.preview.skippedCount}</p>
             {catalogSync.preview.skippedCount > 0 ? <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">Có {catalogSync.preview.skippedCount} mã đang thuộc nguyên liệu trong khu vực này. Các dòng được đánh dấu “Bỏ qua — nguyên liệu” sẽ không được thêm hoặc cập nhật; các món còn lại vẫn được đồng bộ.</p> : null}
             <p className="text-xs leading-5">Dò theo mã món trong khu vực này. Món đã có chỉ cập nhật tên và giá bán; giữ nguyên tồn kho, giá vốn, danh mục, trạng thái bán và thành phần. Các món ngoài file được giữ nguyên.</p>
-            {catalogSync.preview.createdCount > 0 ? <p className="rounded-md bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-800">Món mới giữ mã KiotViet, mặc định đang bán, tồn kho 0, chưa có danh mục, giá vốn và công thức. Combo được thêm như một dòng hàng hóa; cấu hình combo chưa được nhập.</p> : null}
+            {catalogSync.preview.createdCount > 0 ? <p className="rounded-md bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-800">Món mới giữ mã trong file, mặc định đang bán, tồn kho 0, chưa có danh mục, giá vốn và công thức. Combo được thêm như một dòng hàng hóa; cấu hình combo chưa được nhập.</p> : null}
             {syncError ? <div role="alert" className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700"><p>{syncError}</p><button type="button" disabled={syncBusy} onClick={() => void refreshBasicSyncPreview()} className="mt-1 font-semibold underline underline-offset-4 disabled:opacity-50">Cập nhật xem trước</button></div> : null}
             <div className="max-h-[42dvh] overflow-auto rounded-md border border-slate-200">
               <table className="w-full min-w-[680px] text-left text-xs" aria-label="Xem trước thay đổi danh mục">

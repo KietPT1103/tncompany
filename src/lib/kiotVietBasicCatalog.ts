@@ -1,4 +1,5 @@
 export type BasicCatalogItem = { product_code: string; product_name: string; price: number };
+type SellingMenuItem = BasicCatalogItem & { category: string; isSelling: boolean };
 
 function normalizeHeader(value: unknown) {
   return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").trim().toLowerCase();
@@ -16,14 +17,58 @@ function parsePrice(value: unknown): number {
   return NaN;
 }
 
-export function parseKiotVietBasicCatalog(rows: unknown[][]): BasicCatalogItem[] {
-  const headerIndex = rows.findIndex((row) => {
+function findCatalogColumns(rows: unknown[][], allowDecoratedHeaders = false) {
+  for (const [headerIndex, row] of rows.entries()) {
     const headers = row.map(normalizeHeader);
-    return headers.includes("ma mon") && headers.includes("ten mon") && headers.includes("gia ban");
-  });
-  if (headerIndex < 0) throw new Error("File phải có đủ các cột Mã món, Tên món và Giá bán.");
-  const headers = rows[headerIndex].map(normalizeHeader);
-  const codeIndex = headers.indexOf("ma mon"), nameIndex = headers.indexOf("ten mon"), priceIndex = headers.indexOf("gia ban");
+    const column = (...labels: string[]) => {
+      const exact = headers.findIndex((header) => labels.includes(header));
+      if (exact >= 0 || !allowDecoratedHeaders) return exact;
+      // Older menu files can include units or required-field markers in the header.
+      return headers.findIndex((header) => labels.some((label) => header.includes(label)));
+    };
+    const codeIndex = column("ma mon", "ma san pham");
+    const nameIndex = column("ten mon", "ten san pham");
+    const priceIndex = column("gia ban");
+    if (codeIndex >= 0 && nameIndex >= 0 && priceIndex >= 0) {
+      return {
+        headerIndex, codeIndex, nameIndex, priceIndex,
+        categoryIndex: column("nhom mon", "danh muc"),
+        sellingIndex: column("dang kinh doanh", "dang ban"),
+        allowedIndex: column("cho phep ban"),
+      };
+    }
+  }
+  throw new Error("File phải có các cột Mã sản phẩm, Tên sản phẩm và Giá bán (hoặc Mã món, Tên món và Giá bán).");
+}
+
+function sellingFlag(value: unknown) {
+  if (typeof value === "number") return value !== 0;
+  return !["0", "false", "khong", "no", "ngung kinh doanh"].includes(normalizeHeader(value));
+}
+
+export function parseSellingMenu(rows: unknown[][]) {
+  const { headerIndex, codeIndex, nameIndex, priceIndex, categoryIndex, sellingIndex, allowedIndex } =
+    findCatalogColumns(rows, true);
+  const items: SellingMenuItem[] = [];
+  for (const row of rows.slice(headerIndex + 1)) {
+    const code = String(row[codeIndex] ?? "").trim();
+    const name = String(row[nameIndex] ?? "").trim();
+    const price = parsePrice(row[priceIndex]);
+    if (!code || !name || !Number.isFinite(price)) continue;
+    items.push({
+      product_code: code,
+      product_name: name,
+      price,
+      category: String(row[categoryIndex] ?? "").trim(),
+      isSelling: sellingFlag(row[sellingIndex]) && sellingFlag(row[allowedIndex]),
+    });
+  }
+  if (!items.length) throw new Error("File Excel không có dòng hàng hoá hợp lệ để import.");
+  return items;
+}
+
+export function parseKiotVietBasicCatalog(rows: unknown[][]): BasicCatalogItem[] {
+  const { headerIndex, codeIndex, nameIndex, priceIndex } = findCatalogColumns(rows);
   const seen = new Set<string>();
   const items: BasicCatalogItem[] = [];
   for (let index = headerIndex + 1; index < rows.length; index++) {
