@@ -119,7 +119,7 @@ function stores_save(PDO $pdo, array $user, ?string $id, array $input): array
     if (array_key_exists('discoGiftsEnabled', $input)) {
         if (!is_bool($input['discoGiftsEnabled'])) throw new DomainException('Trạng thái khuyến mãi không hợp lệ.', 422);
         if ($input['discoGiftsEnabled'] && !disco_gifts_store(['id'=>$id, 'name'=>$values['name']])) {
-            throw new DomainException('Chương trình mua 1 tặng 1 chỉ áp dụng tại Disco 1.', 422);
+            throw new DomainException('Chương trình mua 1 tặng 1 chỉ áp dụng tại Disco 1 và Disco 2.', 422);
         }
     }
     $reportProducts = null;

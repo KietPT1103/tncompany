@@ -5,7 +5,7 @@ declare(strict_types=1);
 function disco_gifts_store(array $store): bool
 {
     foreach (['id', 'name'] as $key) {
-        if (preg_match('/^disco[ _-]*1$/iD', trim((string) ($store[$key] ?? '')))) {
+        if (preg_match('/^disco[ _-]*[12]$/iD', trim((string) ($store[$key] ?? '')))) {
             return true;
         }
     }
@@ -23,7 +23,7 @@ function disco_gifts_quantity($value): int
 function disco_gifts_draft(array $store, $value): array
 {
     if (!disco_gifts_store($store) || !is_array($value) || count($value) > 1000) {
-        throw new DomainException('Chương trình mua 1 tặng 1 chỉ áp dụng tại Disco 1.', 422);
+        throw new DomainException('Chương trình mua 1 tặng 1 chỉ áp dụng tại Disco 1 và Disco 2.', 422);
     }
     if (empty($store['discoGiftsEnabled'])) return [];
     $choices = [];
@@ -44,10 +44,10 @@ function disco_gifts_validate_bill(PDO $pdo, array $store, array $items): void
     $gifts = array_filter($items, static fn($item) => isset($item['giftForMenuId']));
     if (!$gifts) return;
     if (!disco_gifts_store($store)) {
-        throw new DomainException('Chương trình mua 1 tặng 1 chỉ áp dụng tại Disco 1.', 422);
+        throw new DomainException('Chương trình mua 1 tặng 1 chỉ áp dụng tại Disco 1 và Disco 2.', 422);
     }
     if (empty($store['discoGiftsEnabled'])) {
-        throw new DomainException('Quầy Disco 1 đã tắt Mua 1 tặng 1. Vui lòng cập nhật giỏ hàng trước khi thanh toán.', 409);
+        throw new DomainException('Quầy ' . $store['name'] . ' đã tắt Mua 1 tặng 1. Vui lòng cập nhật giỏ hàng trước khi thanh toán.', 409);
     }
 
     $statement = $pdo->prepare(

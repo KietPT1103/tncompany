@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allocateDiscoGifts, getDiscoGiftLines, isDiscoOne } from "./discoGiftPromotion.ts";
+import { allocateDiscoGifts, getDiscoGiftLines, supportsDiscoGifts } from "./discoGiftPromotion.ts";
 
 const paid = { id: "coldbrew", name: "Coldbrew", price: 35000, category: "Cold brew", quantity: 4 };
 const tea = { id: "tea", name: "Trà", price: 25000, category: "Trà" };
@@ -8,10 +8,12 @@ const premium = { ...tea, id: "premium", price: 40000 };
 const catalog = [paid, tea, premium];
 const choice = { purchaseId: paid.id, giftId: tea.id, quantity: 4 };
 
-test("the offer belongs to Disco 1", () => {
-  assert.equal(isDiscoOne("store_dynamic", "Disco 1"), true);
-  assert.equal(isDiscoOne("disco_1"), true);
-  assert.equal(isDiscoOne("disco_10", "Disco 2"), false);
+test("the offer belongs to Disco 1 and Disco 2", () => {
+  assert.equal(supportsDiscoGifts("store_dynamic", "Disco 1"), true);
+  assert.equal(supportsDiscoGifts("disco_1"), true);
+  assert.equal(supportsDiscoGifts("store_dynamic", "Disco 2"), true);
+  assert.equal(supportsDiscoGifts("disco_10", "Disco 3"), false);
+  assert.equal(supportsDiscoGifts("store_dynamic", "Bậu"), false);
 });
 
 test("four paid cups earn four equal or cheaper cups", () => {

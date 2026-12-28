@@ -20,7 +20,7 @@ function realtime_publish(...$args):void{}
 $mapped=0;
 function pos_map_bills(array $rows):array {global $mapped,$body;$mapped++;$r=$rows[0];return [['id'=>$r['id'],'storeId'=>$r['store_id'],'status'=>$r['status'],'total'=>$r['total'],'items'=>$body['items']]];}
 $pdo->exec('CREATE TABLE stores(id TEXT PRIMARY KEY,name TEXT,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)');
-$pdo->exec("INSERT INTO stores(id,name) VALUES('cafe','Cafe'),('cart','Cart'),('disco','Disco 1')");stores_ensure_schema($pdo);
+$pdo->exec("INSERT INTO stores(id,name) VALUES('cafe','Cafe'),('cart','Cart'),('disco','Disco 1'),('second','Disco 2')");stores_ensure_schema($pdo);
 $pdo->exec('CREATE TABLE bills(id TEXT PRIMARY KEY,store_id TEXT,table_number TEXT,note TEXT,total REAL,subtotal_before_surcharge REAL,surcharge_total REAL,discount_type TEXT,discount_value REAL,discount_amount REAL,status TEXT,payment_method TEXT,cash_received REAL,change_amount REAL,shift_id TEXT,cashier_id TEXT,cashier_name TEXT,order_source TEXT,checkout_request_id TEXT)');
 $source=file_get_contents(__DIR__.'/../public/api/pos.php');
 $start=strpos($source,"if (\$method === 'POST' && \$resource === 'bills') {");$end=strpos($source,"if (\$method === 'PATCH' && \$resource === 'bills') {",$start);
@@ -77,4 +77,18 @@ try {
 } catch (DomainException $error) {
     check($error->getCode() === 422, 'Other counters cannot enable the promotion');
 }
-echo "PASS Disco 1 gift checkout, price cap, quantity cap, store isolation, and printing\n";
+stores_save($pdo, ['role'=>'admin'], 'second', ['isTakeAway'=>true, 'takeawayPrintingEnabled'=>true]);
+check(stores_find($pdo, 'second')['discoGiftsEnabled'] === true, 'Disco 2 starts enabled');
+$pdo->exec("INSERT INTO products VALUES ('second','coffee',35000,1,'product',NULL),('second','tea',25000,1,'product',NULL)");
+check(run_checkout('second', 'second-offer-123456', [$paid,$gift], 140000)['printQueued'], 'Disco 2 accepts gift checkout');
+check(count(takeaway_print_list($pdo,'second')) === 9, 'Disco 2 prints gift cup labels');
+check((float) $pdo->query("SELECT total FROM bills WHERE store_id='second'")->fetchColumn() === 140000.0, 'Disco 2 gifts add no revenue');
+stores_save($pdo, ['role'=>'admin'], 'second', ['discoGiftsEnabled'=>false]);
+check(stores_find($pdo, 'disco')['discoGiftsEnabled'] === true, 'Disabling Disco 2 leaves Disco 1 enabled');
+try {
+    run_checkout('second', 'second-disabled-123456', [$paid,$gift], 140000);
+    throw new LogicException('Disabled Disco 2 gift checkout was accepted');
+} catch (RuntimeException $error) {
+    check(str_contains($error->getMessage(), 'Quầy Disco 2 đã tắt'), $error->getMessage());
+}
+echo "PASS Disco 1 and Disco 2 gift checkout, price cap, quantity cap, store isolation, and printing\n";

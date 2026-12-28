@@ -24,8 +24,8 @@ export function allocateDiscoGifts(
   return { choices, remaining };
 }
 
-export function isDiscoOne(storeId: string, name = "") {
-  return [storeId, name].some(value => /^disco[ _-]*1$/i.test(value.trim()));
+export function supportsDiscoGifts(storeId: string, name = "") {
+  return [storeId, name].some(value => /^disco[ _-]*[12]$/i.test(value.trim()));
 }
 
 export function getDiscoGiftLines<T extends PromotionItem>(

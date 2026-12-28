@@ -7,7 +7,7 @@ import { useStore } from "@/context/StoreContext";
 import { deleteStore, getStores, saveStore, type StoreInput, type StoreRecord } from "@/services/stores.api";
 import { normalizeSearchText } from "@/lib/utils";
 import { getAllProducts, type Product } from "@/services/products";
-import { isDiscoOne } from "./discoGiftPromotion";
+import { supportsDiscoGifts } from "./discoGiftPromotion";
 
 const emptyForm: StoreInput = { showInRevenue: false, name: "", address: "", isTakeAway: false, isActive: true, takeawayPrintingEnabled: false, takeawayShiftEnabled: false, takeawayShiftCount: 1, takeawayFinalShift: 1 };
 const fieldClass = "mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100";
@@ -22,7 +22,7 @@ function StoreEditor({ item, onClose, onSaved }: { item: StoreRecord | null; onC
   const [productsLoading, setProductsLoading] = useState(!!item);
   const [productsError, setProductsError] = useState("");
   const selectedProducts = form.shiftReportProducts ?? item?.shiftReportProducts ?? [];
-  const canConfigureDiscoGifts = Boolean(item && isDiscoOne(item.id, form.name));
+  const canConfigureDiscoGifts = Boolean(item && supportsDiscoGifts(item.id, form.name));
   useEffect(() => {
     if (!item) return;
     let cancelled = false;
