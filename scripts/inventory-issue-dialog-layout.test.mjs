@@ -17,20 +17,20 @@ const saveClass = classFor(page, /className="(inventory-issue-save[^"]+)"/);
 const asset = readdirSync('dist/assets').find(name => name.startsWith('index-') && name.endsWith('.css'));
 assert.ok(asset, 'Run npm run build before the layout check');
 const css = readFileSync(join('dist/assets', asset), 'utf8') + '\n' + readFileSync('src/admin.css', 'utf8');
-const labels = [...page.matchAll(/data-label="([^"]+)"/g)].map(match => match[1]);
+const labels = [...page.split('</InventoryIssueFormDialog>')[0].matchAll(/data-label="([^"]+)"/g)].map(match => match[1]);
 const directory = mkdtempSync(join(tmpdir(), 'issue-dialog-'));
 const file = join(directory, 'test.html');
 const chrome = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 for (const [width, height] of [[1705,948],[1280,720],[390,844],[320,568],[844,390]]) {
  const fixture = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style>
- <div class="warehouse-ui fixed inset-0 flex items-center justify-center p-2 sm:p-4"><section id="dialog" class="${dialogClass}">
+ <div class="warehouse-ui inventory-issue-overlay fixed inset-0 flex items-center justify-center p-2 sm:p-4"><section id="dialog" class="${dialogClass}">
  <header class="flex shrink-0 items-center justify-between p-3"><h2>Issue form</h2><button>Close</button></header>
- <section class="${panelClass}"><div class="${metaClass}">${['Date','Destination','Issuer','Note'].map(label=>`<label>${label}<input class="mt-2 w-full" value="Sample"></label>`).join('')}</div>
- <div id="list" class="inventory-issue-items overflow-auto"><table class="${tableClass}"><thead><tr>${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div>
+ <section class="${panelClass}"><div class="inventory-issue-content"><div class="${metaClass}">${['Date','Destination','Issuer','Note'].map(label=>`<label>${label}<input class="mt-2 w-full" value="Sample"></label>`).join('')}</div>
+ <div id="list" class="inventory-issue-items overflow-auto"><table class="${tableClass}"><thead><tr>${labels.map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div></div>
  <div class="inventory-issue-footer border-t bg-white"><div id="summary" class="flex flex-wrap justify-between gap-1 bg-emerald-50 px-3 py-2"><span>Total: 30</span><span>Value: 1,000,000</span></div>
  <div class="${actionClass}"><button id="add" class="min-h-10">Add line</button><div class="${saveClass}"><button class="min-h-11">Save draft</button><button class="min-h-11">Complete and deduct stock</button></div></div></div>
  </section></section></div><script>
- const rows=document.getElementById('rows'),add=document.getElementById('add'),list=document.getElementById('list');
+ const rows=document.getElementById('rows'),add=document.getElementById('add'),list=document.querySelector(innerWidth<1024?'.inventory-issue-content':'#list');
  const labels=${JSON.stringify(labels)};let count=0;
  function append(){count++;const row=document.createElement('tr');row.innerHTML=labels.map((label,index)=>'<td data-label="'+label+'">'+(index===0?count:index===2?'<select><option>Ingredient name</option></select>':index===3||index===7?'<input value="1">':'Sample')+'</td>').join('');rows.append(row)}
  for(let i=0;i<9;i++)append();add.onclick=append;
@@ -44,7 +44,13 @@ for (const [width, height] of [[1705,948],[1280,720],[390,844],[320,568],[844,39
  check('total visible with 30 rows',visible(document.getElementById('summary')));
  check('save actions visible',[...document.querySelectorAll('.inventory-issue-save button')].every(visible));
  list.scrollTop=list.scrollHeight;check('last row reachable',rows.lastElementChild.getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom+1);
- if(innerWidth<640){check('mobile cards',getComputedStyle(rows.firstElementChild).display==='grid');check('no horizontal scrolling',list.scrollWidth<=list.clientWidth+1)}
+ if(innerWidth<1024){
+   check('mobile cards',getComputedStyle(rows.firstElementChild).display==='grid');
+   check('no horizontal scrolling',list.scrollWidth<=list.clientWidth+1);
+   document.documentElement.style.setProperty('--issue-height','300px');
+   check('keyboard leaves space for inputs',list.clientHeight>=44);
+   check('actions above keyboard',[add,...document.querySelectorAll('.inventory-issue-save button')].every(button=>visible(button)&&button.getBoundingClientRect().bottom<=300));
+ }
  parent.document.getElementById('result').textContent=JSON.stringify(checks);
  </script>`;
  writeFileSync(file, `<!doctype html><pre id="result"></pre><iframe style="border:0;width:${width}px;height:${height}px" srcdoc="${fixture.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')}"></iframe>`);

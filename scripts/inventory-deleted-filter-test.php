@@ -26,5 +26,18 @@ function respond_error($message,$code){throw new RuntimeException($message,$code
 function checkFilter(array $filters,array $expected):void {$_GET=$filters;try{receipts_list();}catch(FilterResult $result){sort($result->ids);sort($expected);if($result->ids!==$expected)throw new RuntimeException('Unexpected filtered rows');return;}throw new RuntimeException('Missing result');}
 foreach(['ledger','evidence',''] as $view){checkFilter(['view'=>$view],['active']);checkFilter(['view'=>$view,'status'=>'deleted'],['deleted']);checkFilter(['view'=>$view,'status'=>'completed'],['active']);}
 $admin=false;checkFilter(['view'=>'evidence'],['active']);
+$pdo->exec("ALTER TABLE inventory_receipts ADD COLUMN receipt_date TEXT DEFAULT '2026-12-01'");
+$pdo->exec("INSERT INTO inventory_receipt_items VALUES ('active'),('deleted')");
+$pdo->exec("INSERT INTO inventory_receipts(id,store_id,status,entry_source,receipt_date) VALUES
+ ('photo','cafe','completed','web_manual','2026-12-01'),
+ ('later','cafe','completed','web_manual','2026-12-02'),
+ ('draft','cafe','draft','web_manual','2026-12-01')");
+$pdo->exec("INSERT INTO inventory_receipt_items VALUES ('photo'),('later'),('draft')");
+$pdo->exec("INSERT INTO inventory_receipt_images VALUES ('photo')");
+$details=['view'=>'ledger','status'=>'completed','dateFrom'=>'2026-12-01','dateTo'=>'2026-12-01'];
+checkFilter($details,['active','photo']);
+checkFilter($details+['evidenceStatus'=>'linked'],['active','photo']);
+checkFilter($details+['evidenceStatus'=>'missing_image'],['active']);
+checkFilter($details+['evidenceStatus'=>'unlinked'],[]);
 try{$_GET=['view'=>'evidence','status'=>'deleted'];receipts_list();throw new RuntimeException('Missing denial');}catch(RuntimeException $error){if($error->getCode()!==403)throw $error;}
 echo "PASS deleted receipt filtering: admin default hidden, archive only, store isolation, ledger/evidence, non-admin denial\n";

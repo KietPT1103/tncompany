@@ -138,12 +138,12 @@ function receipts_list(): void
         $params['product_code'] = $needle;
         $params['product_name'] = $needle;
     }
-    $evidenceStatus = trim((string) ($_GET['evidenceStatus'] ?? ''));
-    if ($view === 'evidence' && $evidenceStatus === 'missing_image') $where[] = 'NOT EXISTS (SELECT 1 FROM inventory_receipt_images missing_img WHERE missing_img.receipt_id=r.id OR missing_img.receipt_id=r.evidence_receipt_id)';
+    $evidenceStatus = in_array($view, ['evidence', 'ledger'], true) ? trim((string) ($_GET['evidenceStatus'] ?? '')) : '';
+    if ($evidenceStatus === 'missing_image') $where[] = 'NOT EXISTS (SELECT 1 FROM inventory_receipt_images missing_img WHERE missing_img.receipt_id=r.id OR missing_img.receipt_id=r.evidence_receipt_id)';
     $linkedSql = '(EXISTS (SELECT 1 FROM inventory_receipts evidence_target WHERE evidence_target.evidence_receipt_id=r.id AND evidence_target.status<>"deleted") OR (r.status="completed" AND EXISTS (SELECT 1 FROM inventory_receipt_items evidence_item WHERE evidence_item.receipt_id=r.id)))';
-    if ($view === 'evidence' && $evidenceStatus === 'linked') $where[] = $linkedSql;
-    if ($view === 'evidence' && in_array($evidenceStatus, ['unlinked','review'], true)) $where[] = 'NOT ' . $linkedSql;
-    if ($view === 'evidence' && $evidenceStatus === 'review') $where[] = 'COALESCE(r.note, "")=""';
+    if ($evidenceStatus === 'linked') $where[] = $linkedSql;
+    if (in_array($evidenceStatus, ['unlinked','review'], true)) $where[] = 'NOT ' . $linkedSql;
+    if ($evidenceStatus === 'review') $where[] = 'COALESCE(r.note, "")=""';
     $whereSql = implode(' AND ', $where);
     $page = max(1, (int) ($_GET['page'] ?? 1));
     $limit = max(1, min(100, (int) ($_GET['limit'] ?? 20)));
@@ -168,7 +168,7 @@ function receipts_list(): void
          LEFT JOIN suppliers supplier
            ON supplier.id COLLATE utf8mb4_unicode_ci=r.supplier_id COLLATE utf8mb4_unicode_ci
          LEFT JOIN users u ON u.id COLLATE utf8mb4_unicode_ci=r.created_by WHERE ' . $whereSql . '
-         ORDER BY ' . $sort . ' LIMIT :limit OFFSET :offset'
+         ORDER BY ' . $sort . ', r.id DESC LIMIT :limit OFFSET :offset'
     );
     foreach ($params as $key => $value) {
         $statement->bindValue(':' . $key, $value);
