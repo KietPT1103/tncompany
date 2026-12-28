@@ -41,6 +41,31 @@ console.log('PASS vouchers follow shifts and nonnegative per-shift handover');
 const till = await load('src/features/stores/tillReserve.ts');
 const daily = await load('src/services/dailyReportService.ts');
 {
+  // Reproduce the 22/12 totals with a short shift and two till top-ups.
+  const shifts = [[770000, 1051000], [730000, 688000], [823000, 1000000]].map(([openingCash, closingCash], i) => ({
+    id: String(i + 1), shiftNumber: i + 1, openingCash, closingCash, status: 'closed',
+  }));
+  const bills = [245000, 78000, 177000].map((total, i) => ({
+    shiftId: String(i + 1), total, paymentMethod: 'cash', status: 'completed',
+  }));
+  const vouchers = [{ shiftId: '2', type: 'expense', amount: 120000 }];
+  const gross = service.getDailyAdjustedHandover(shifts, bills, vouchers, true);
+  assert.equal(gross, 458000);
+  for (const name of ['Bậu', 'Disco 1', 'Disco 2']) {
+    const net = till.shouldNetDailyShifts('cart', name);
+    assert.deepEqual(service.reconcileDailyCash(shifts, bills, vouchers, net), { expectedHandover: 380000, difference: 36000 });
+    assert.equal(service.getDailyAdjustedHandover(shifts, bills, vouchers, true, net), 416000, name);
+    assert.equal(service.getDailyAdjustedHandover([shifts[1]], [], [], false, net), -42000, name);
+    const reserve = till.getTillReserve('cart', name);
+    assert.equal(daily.getDailyTillSummary(shifts, bills, vouchers, gross, reserve).amount, 51000, name);
+  }
+  for (const name of ['Bậu 2', 'Cà Go', 'La Cà', 'Xôi xéo', 'Lóc Cóc', 'Disco 20', undefined]) {
+    const net = till.shouldNetDailyShifts('cart', name);
+    assert.equal(service.getDailyAdjustedHandover(shifts, bills, vouchers, true, net), 458000, name);
+    assert.equal(service.getDailyAdjustedHandover([shifts[1]], [], [], false, net), 0, name);
+  }
+}
+{
   // Bậu 18/12: the last till was counted 10,000 below the expected balance.
   const shifts = [1069000, 1053000, 1225000].map((closingCash, i) => ({
     id: String(i + 1), openingCash: 1000000, closingCash, status: 'closed',
@@ -51,7 +76,7 @@ const daily = await load('src/services/dailyReportService.ts');
   bills.push({shiftId: '3', total: 261000, status: 'completed', paymentMethod: 'transfer'});
   const expenses = [['1',45000], ['2',90000], ['2',25000], ['3',251000]]
     .map(([shiftId, amount]) => ({shiftId, amount, type: 'expense'}));
-  const reconcile = (rows, name = 'Bậu') => service.reconcileDailyCash(rows, bills, expenses, till.isBauStore(name));
+  const reconcile = (rows, name = 'Bậu') => service.reconcileDailyCash(rows, bills, expenses, till.shouldNetDailyShifts('cart', name));
   assert.deepEqual(reconcile(shifts), {expectedHandover: 357000, difference: -10000});
   assert.equal(service.getDailyAdjustedHandover(shifts, bills, expenses, true), 347000);
   assert.deepEqual(reconcile([shifts[2]]), {expectedHandover: 235000, difference: -10000});

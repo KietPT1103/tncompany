@@ -2,6 +2,7 @@ export const STANDARD_TILL_RESERVE = 1_000_000;
 export const isDiscoTill = (id: string, name = '') =>
   [id, name].some(value => /^(?:quầy\s+)?disco[ _-]*[12]$/i.test(value.trim()));
 export const isBauStore = (name?: string) => name?.trim().normalize().toLowerCase() === 'bậu';
+export const shouldNetDailyShifts = (id: string, name?: string) => isBauStore(name) || isDiscoTill(id, name);
 const isCaGoStore = (name = '') => /^(?:quầy\s+)?c[aà]\s*go$/i.test(name.trim().normalize());
 export function getTillReserve(id: string, name?: string): number | undefined {
   if (isBauStore(name) || isDiscoTill(id, name)) return STANDARD_TILL_RESERVE;
