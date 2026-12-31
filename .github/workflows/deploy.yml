@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: production-deploy
-  # Do not interrupt rsync while it is updating the live application.
+  # Let an active build finish before publishing the next deployment branch revision.
   cancel-in-progress: false
 
 jobs:
@@ -110,3 +110,56 @@ jobs:
           GOGC: "50"
           GOMAXPROCS: "2"
         run: npm run build
+
+      - name: Publish built PHP and Vite site for Hostinger
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($requiredFile in @("dist/index.html", "dist/api/health.php", "dist/.htaccess")) {
+            if (-not (Test-Path -LiteralPath $requiredFile)) { throw "Vite output is missing $requiredFile" }
+          }
+
+          $deployDirectory = Join-Path $env:RUNNER_TEMP "hostinger-built-site"
+          if (Test-Path -LiteralPath $deployDirectory) {
+            git worktree remove --force $deployDirectory
+            if ($LASTEXITCODE -ne 0) { throw "Cannot clear previous Hostinger worktree" }
+          }
+          git ls-remote --exit-code --heads origin refs/heads/hostinger-deploy *> $null
+          $hasDeployBranch = ($LASTEXITCODE -eq 0)
+          if ($hasDeployBranch) {
+            git fetch origin hostinger-deploy
+            if ($LASTEXITCODE -ne 0) { throw "Cannot fetch existing Hostinger deploy branch" }
+            git worktree add --detach $deployDirectory FETCH_HEAD
+          } else {
+            git worktree add --detach $deployDirectory $env:GITHUB_SHA
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Cannot create isolated Hostinger worktree" }
+
+          try {
+            if (-not $hasDeployBranch) {
+              $buildBranch = "hostinger-build-$env:GITHUB_RUN_ID"
+              git -C $deployDirectory switch --orphan $buildBranch
+              if ($LASTEXITCODE -ne 0) { throw "Cannot prepare hostinger-deploy branch" }
+            }
+
+            Get-ChildItem -LiteralPath $deployDirectory -Force |
+              Where-Object { $_.Name -ne ".git" } |
+              Remove-Item -Recurse -Force
+            Get-ChildItem -LiteralPath "dist" -Force |
+              Copy-Item -Destination $deployDirectory -Recurse -Force
+
+            $forbidden = Get-ChildItem -LiteralPath $deployDirectory -Force -Recurse |
+              Where-Object { $_.Name -match '^\.env($|\.)' -or $_.Name -eq 'config.local.php' }
+            if ($forbidden) { throw "Refusing to publish private environment configuration" }
+
+            git -C $deployDirectory add --all
+            if ($LASTEXITCODE -ne 0) { throw "Cannot stage built Hostinger site" }
+            git -C $deployDirectory -c user.name="GitHub Actions" -c user.email="github-actions[bot]@users.noreply.github.com" commit -m "Deploy $env:GITHUB_SHA"
+            if ($LASTEXITCODE -ne 0) { throw "Cannot commit built Hostinger site" }
+            git -C $deployDirectory push origin "HEAD:refs/heads/hostinger-deploy"
+            if ($LASTEXITCODE -ne 0) { throw "Cannot publish built site to hostinger-deploy" }
+          }
+          finally {
+            git worktree remove --force $deployDirectory
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Could not remove temporary Hostinger worktree" }
+          }
