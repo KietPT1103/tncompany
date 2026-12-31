@@ -151,16 +151,33 @@ const SORT_DIRECTION_CLASS =
 const formatCurrency = (value: number) =>
   value.toLocaleString("vi-VN", { minimumFractionDigits: 0 });
 
-const formatDateInput = (date: Date) => {
-  const local = new Date(date.getTime());
-  local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
-  return local.toISOString().split("T")[0];
+const vietnamDateTimeParts = (date: Date) => {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || "00";
+  return {
+    date: `${part("year")}-${part("month")}-${part("day")}`,
+    time: `${part("hour")}:${part("minute")}`,
+  };
 };
 
+const formatDateInput = (date: Date) => vietnamDateTimeParts(date).date;
+
 const formatDateTimeInput = (date: Date) => {
-  const local = new Date(date.getTime());
-  local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
-  return local.toISOString().slice(0, 16);
+  const parts = vietnamDateTimeParts(date);
+  return `${parts.date}T${parts.time}`;
+};
+
+const parseVietnamDateTimeInput = (date: string, time: string) => {
+  const parsed = new Date(`${date}T${time}:00+07:00`);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 };
 
 const parseMoney = (value: string) => {
@@ -348,10 +365,8 @@ export default function BillsPage() {
   const [cancellingVoucherId, setCancellingVoucherId] = useState<string | null>(null);
 
   const getRange = () => {
-    const start = startDate ? new Date(startDate) : undefined;
-    const end = endDate ? new Date(endDate) : undefined;
-    if (start) start.setHours(0, 0, 0, 0);
-    if (end) end.setHours(23, 59, 59, 999);
+    const start = startDate ? parseVietnamDateTimeInput(startDate, "00:00") : undefined;
+    const end = endDate ? new Date(`${endDate}T23:59:59.999+07:00`) : undefined;
     return { start, end };
   };
 
@@ -603,16 +618,15 @@ export default function BillsPage() {
   const openEdit = (bill: Bill) => {
     if (!canEditBill) return;
     const created = getTimestampDate(bill) || new Date();
-    const hours = String(created.getHours()).padStart(2, "0");
-    const minutes = String(created.getMinutes()).padStart(2, "0");
+    const vietnamTime = vietnamDateTimeParts(created);
 
     setEditing(bill);
     setEditForm({
       tableNumber: bill.tableNumber || "",
       note: bill.note || "",
       total: String(bill.total ?? 0),
-      date: formatDateInput(created),
-      time: `${hours}:${minutes}`,
+      date: vietnamTime.date,
+      time: vietnamTime.time,
       paymentMethod: bill.paymentMethod || "cash",
       shiftId: bill.shiftId || "",
     });
@@ -643,14 +657,9 @@ export default function BillsPage() {
       return;
     }
 
-    const payloadDate =
-      editForm.date && !Number.isNaN(new Date(editForm.date).getTime())
-        ? new Date(editForm.date)
-        : undefined;
-    if (payloadDate) {
-      const [h, m] = editForm.time.split(":").map(Number);
-      payloadDate.setHours(h || 0, m || 0, 0, 0);
-    }
+    const payloadDate = editForm.date
+      ? parseVietnamDateTimeInput(editForm.date, editForm.time || "00:00")
+      : undefined;
 
     const tableNumber = editForm.tableNumber.trim() || editing.tableNumber;
 
@@ -731,7 +740,10 @@ export default function BillsPage() {
         note: voucherForm.note,
         includeInCashFlow: voucherForm.includeInCashFlow,
         happenedAt: voucherForm.happenedAt
-          ? new Date(voucherForm.happenedAt)
+          ? parseVietnamDateTimeInput(
+              voucherForm.happenedAt.slice(0, 10),
+              voucherForm.happenedAt.slice(11, 16),
+            ) || new Date()
           : new Date(),
         shiftId: maybeShift?.id,
         cashierId: user?.uid,
