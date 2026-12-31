@@ -134,9 +134,23 @@ function field_inventory_datetime($value, bool $required = false): ?string
         return null;
     }
     try {
-        return (new DateTimeImmutable($raw))->format('Y-m-d H:i:s');
+        return (new DateTimeImmutable($raw, new DateTimeZone('Asia/Ho_Chi_Minh')))
+            ->setTimezone(new DateTimeZone('UTC'))
+            ->format('Y-m-d H:i:s');
     } catch (Throwable $exception) {
         respond_error('Thời gian không hợp lệ.', 422);
+    }
+}
+
+function field_inventory_utc_iso($value): ?string
+{
+    if ($value === null || trim((string) $value) === '') return null;
+    try {
+        return (new DateTimeImmutable((string) $value, new DateTimeZone('UTC')))
+            ->setTimezone(new DateTimeZone('UTC'))
+            ->format(DateTimeInterface::ATOM);
+    } catch (Throwable) {
+        return null;
     }
 }
 
@@ -184,7 +198,7 @@ function field_inventory_receipt_payload(array $row, array $items = [], array $i
     $autoLockAt = null;
     if ($lockBase !== '') {
         try {
-            $autoLockAt = (new DateTimeImmutable($lockBase))->modify('+1 day')->format(DateTimeInterface::ATOM);
+            $autoLockAt = (new DateTimeImmutable($lockBase, new DateTimeZone('UTC')))->modify('+1 day')->format(DateTimeInterface::ATOM);
         } catch (Throwable $ignored) {}
     }
     return [
@@ -203,17 +217,17 @@ function field_inventory_receipt_payload(array $row, array $items = [], array $i
         ] : null,
         'orderCreatorName' => trim((string) ($row['order_creator_name'] ?? '')),
         'isLocked' => $isLocked,
-        'lockedAt' => $row['locked_at'] ?? null,
+        'lockedAt' => field_inventory_utc_iso($row['locked_at'] ?? null),
         'lockedBy' => $row['locked_by'] ?? null,
-        'unlockedAt' => $row['unlocked_at'] ?? null,
+        'unlockedAt' => field_inventory_utc_iso($row['unlocked_at'] ?? null),
         'canEdit' => !$isLocked || $isAdmin,
         'canUnlock' => $isLocked && field_inventory_has_permission($user, 'inventory_receipts.unlock'),
         'autoLockAt' => $autoLockAt,
         'status' => (string) $row['status'],
         'receiptDate' => (string) $row['receipt_date'],
         'entrySource' => (string) ($row['entry_source'] ?? 'mobile_photo'),
-        'receivedAt' => $row['received_at'] ?: null,
-        'capturedAt' => $row['captured_at'] ?: null,
+        'receivedAt' => field_inventory_utc_iso($row['received_at'] ?? null),
+        'capturedAt' => field_inventory_utc_iso($row['captured_at'] ?? null),
         'location' => [
             'latitude' => field_inventory_nullable_decimal($row['latitude']),
             'longitude' => field_inventory_nullable_decimal($row['longitude']),
@@ -227,14 +241,14 @@ function field_inventory_receipt_payload(array $row, array $items = [], array $i
         'createdByName' => (string) ($row['creator_name'] ?? $row['created_by']),
         'shiftId' => ($row['shift_id'] ?? null) ?: null,
         'shiftType' => ($row['shift_type'] ?? null) ?: null,
-        'completedAt' => $row['completed_at'] ?: null,
-        'cancelledAt' => $row['cancelled_at'] ?: null,
+        'completedAt' => field_inventory_utc_iso($row['completed_at'] ?? null),
+        'cancelledAt' => field_inventory_utc_iso($row['cancelled_at'] ?? null),
         'cancelReason' => $row['cancel_reason'] ?: null,
-        'deletedAt' => ($row['deleted_at'] ?? null) ?: null,
+        'deletedAt' => field_inventory_utc_iso($row['deleted_at'] ?? null),
         'deletedBy' => ($row['deleted_by'] ?? null) ?: null,
         'previousStatus' => ($row['previous_status'] ?? null) ?: null,
-        'createdAt' => (string) $row['created_at'],
-        'updatedAt' => (string) $row['updated_at'],
+        'createdAt' => field_inventory_utc_iso($row['created_at']) ?? '',
+        'updatedAt' => field_inventory_utc_iso($row['updated_at']) ?? '',
         'itemCount' => count($items),
         'evidenceReceiptId' => ($row['evidence_receipt_id'] ?? null) ?: null,
         'imageCount' => count($images),
@@ -285,7 +299,7 @@ function field_inventory_load_images(string $receiptId): array
         'fileSize' => (int) $row['file_size'],
         'width' => $row['width'] !== null ? (int) $row['width'] : null,
         'height' => $row['height'] !== null ? (int) $row['height'] : null,
-        'capturedAt' => (string) $row['captured_at'],
+        'capturedAt' => field_inventory_utc_iso($row['captured_at']) ?? '',
         'locationAddress' => $row['location_address'] ?: null,
         'url' => '/api/inventory-receipt-images.php?id=' . rawurlencode((string) $row['id']),
         'thumbnailUrl' => '/api/inventory-receipt-images.php?id=' . rawurlencode((string) $row['id']) . '&size=thumbnail',

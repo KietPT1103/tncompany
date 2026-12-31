@@ -110,7 +110,12 @@ function receipts_list(): void
         $value = trim((string) ($_GET[$queryKey] ?? ''));
         if ($value !== '') {
             $where[] = $definition[0];
-            $params[$definition[1]] = $value . $definition[2];
+            if ($view === 'ledger') {
+                $params[$definition[1]] = $value;
+            } else {
+                $boundary = new DateTimeImmutable($value . $definition[2], new DateTimeZone('Asia/Ho_Chi_Minh'));
+                $params[$definition[1]] = $boundary->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+            }
         }
     }
     $employee = trim((string) ($_GET['employeeId'] ?? ''));
@@ -263,7 +268,7 @@ function receipts_create(array $body): void
         $capturedDate = trim((string) $body['capturedDate']);
         $parsedCapture = DateTimeImmutable::createFromFormat('!Y-m-d', $capturedDate, new DateTimeZone('Asia/Ho_Chi_Minh'));
         if (!$parsedCapture || $parsedCapture->format('Y-m-d') !== $capturedDate) respond_error('Ngày chụp không hợp lệ.', 422);
-        $capturedAt = $parsedCapture->setTime(12, 0)->format('Y-m-d H:i:s');
+        $capturedAt = $parsedCapture->setTime(12, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
     $id = uuidv4();
     $statement = db()->prepare(

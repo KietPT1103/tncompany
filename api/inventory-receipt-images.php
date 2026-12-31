@@ -203,7 +203,7 @@ if ($method === 'POST') {
     }
     $imageId = uuidv4();
     $relativeDir = 'inventory-receipts/' . rawurlencode((string) $receipt['store_id']) . '/' .
-        (new DateTimeImmutable($capturedAt))->format('Y-m') . '/' . rawurlencode($receiptId);
+        (new DateTimeImmutable($capturedAt, new DateTimeZone('UTC')))->format('Y-m') . '/' . rawurlencode($receiptId);
     $filename = bin2hex(random_bytes(24)) . '.' . $extensions[$mime];
     $objectPath = $relativeDir . '/' . $filename;
     $relativePath = receipt_image_storage_driver() === 'r2' ? 'r2://' . $objectPath : $objectPath;

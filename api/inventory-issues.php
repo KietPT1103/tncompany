@@ -18,6 +18,18 @@ function inventory_issues_actor(array $user): string
     return trim((string) ($user['displayName'] ?? $user['display_name'] ?? $user['username'] ?? $user['email'] ?? $user['id'] ?? ''));
 }
 
+function inventory_issues_utc_iso($value): ?string
+{
+    if ($value === null || trim((string) $value) === '') return null;
+    try {
+        return (new DateTimeImmutable((string) $value, new DateTimeZone('UTC')))
+            ->setTimezone(new DateTimeZone('UTC'))
+            ->format(DateTimeInterface::ATOM);
+    } catch (Throwable) {
+        return null;
+    }
+}
+
 function inventory_issues_code(string $storeId): string
 {
     $prefix = 'XK-' . date('Ym') . '-';
@@ -50,13 +62,13 @@ function inventory_issues_payload(array $row): array
         'issueDate' => (string) $row['issue_date'], 'destination' => (string) $row['destination'],
         'issuedBy' => (string) ($row['issued_by'] ?? ''), 'status' => (string) $row['status'],
         'note' => (string) ($row['note'] ?? ''), 'totalQuantity' => (float) $row['total_quantity'],
-        'itemCount' => count($items), 'completedAt' => $row['completed_at'] ?: null,
+        'itemCount' => count($items), 'completedAt' => inventory_issues_utc_iso($row['completed_at'] ?? null),
         'completedBy' => $row['completed_by'] ?: null, 'createdBy' => (string) ($row['created_by'] ?? ''),
         'shiftId' => $row['shift_id'] ?: null, 'shiftType' => $row['shift_type'] ?: null,
-        'createdAt' => (string) $row['created_at'], 'updatedAt' => (string) $row['updated_at'], 'items' => $items,
+        'createdAt' => inventory_issues_utc_iso($row['created_at']) ?? '', 'updatedAt' => inventory_issues_utc_iso($row['updated_at']) ?? '', 'items' => $items,
         'printJob' => inventory_issue_print_jobs_latest((string) $row['id']),
         'revision' => (int) $row['revision'], 'cancelReason' => (string) ($row['cancel_reason'] ?? ''),
-        'cancelledBy' => $row['cancelled_by'] ?: null, 'cancelledAt' => $row['cancelled_at'] ?: null,
+        'cancelledBy' => $row['cancelled_by'] ?: null, 'cancelledAt' => inventory_issues_utc_iso($row['cancelled_at'] ?? null),
     ];
 }
 

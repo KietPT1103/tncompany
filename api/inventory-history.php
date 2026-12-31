@@ -114,7 +114,7 @@ foreach ($rows as $row) {
     if (!isset($grouped[$key])) {
         $grouped[$key] = [
             'id'=>(string)$row['id'],'type'=>(string)$row['movement_type'],'code'=>(string)$row['code'],
-            'date'=>(string)$row['movement_date'],'status'=>(string)$row['status'],'createdAt'=>(string)$row['created_at'],
+            'date'=>(string)$row['movement_date'],'status'=>(string)$row['status'],'createdAt'=>field_inventory_utc_iso($row['created_at']) ?? '',
             'actorName'=>(string)$row['actor_name'],'counterpart'=>(string)$row['counterpart'],
             'note'=>(string)($row['note']??''),'totalAmount'=>(float)($row['total_amount']??0),
             'totalQuantity'=>0.0,'items'=>[],
