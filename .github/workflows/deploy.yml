@@ -25,6 +25,8 @@ jobs:
       SSH_PRIVATE_KEY: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
       SSH_KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
       SSH_PORT: ${{ vars.PROD_SSH_PORT }}
+      PROD_REMOTE_ROOT: ${{ vars.PROD_REMOTE_ROOT }}
+      PROD_SITE_URL: ${{ vars.PROD_SITE_URL }}
 
     steps:
       - name: Checkout requested revision
@@ -128,9 +130,15 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:SSH_USER)) { throw "Missing production secret PROD_SSH_USER" }
           if ([string]::IsNullOrWhiteSpace($env:SSH_PRIVATE_KEY)) { throw "Missing production secret PROD_SSH_PRIVATE_KEY" }
           if ([string]::IsNullOrWhiteSpace($env:SSH_KNOWN_HOSTS)) { throw "Missing production secret PROD_SSH_KNOWN_HOSTS" }
+          if ([string]::IsNullOrWhiteSpace($env:PROD_REMOTE_ROOT)) { throw "Missing production variable PROD_REMOTE_ROOT" }
+          if ([string]::IsNullOrWhiteSpace($env:PROD_SITE_URL)) { throw "Missing production variable PROD_SITE_URL" }
 
           if ($env:SSH_HOST -notmatch '^[a-zA-Z0-9._:-]+$') { throw "Invalid PROD_SSH_HOST" }
           if ($env:SSH_USER -notmatch '^[a-zA-Z0-9._-]+$') { throw "Invalid PROD_SSH_USER" }
+          if ($env:PROD_REMOTE_ROOT -notmatch '^/home/[a-zA-Z0-9._-]+/domains/[a-zA-Z0-9.-]+$') {
+            throw "PROD_REMOTE_ROOT must be the absolute Hostinger domain root outside public_html"
+          }
+          if ($env:PROD_SITE_URL -notmatch '^https://[a-zA-Z0-9.-]+$') { throw "Invalid PROD_SITE_URL" }
 
           $effectivePort = if ([string]::IsNullOrWhiteSpace($env:SSH_PORT)) { 22 } else { $env:SSH_PORT }
           $parsedPort = 0
@@ -190,7 +198,8 @@ jobs:
           )
           & scp.exe @sshOptions -P $env:SSH_PORT @helperArtifacts "${sshTarget}:$remoteHelperDirectory/"
           if ($LASTEXITCODE -ne 0) { throw "Cannot upload takeaway artifacts" }
-          $uploadCommand = "php '$remoteHelperDirectory/upload-takeaway-print-helper.php' --bootstrap=/var/www/tnservice.vn/public/api/_lib/bootstrap.php --manifest='$remoteHelperDirectory/takeaway_print_downloads.php' --artifact-dir='$remoteHelperDirectory' --helper-only"
+          $bootstrapPath = "$env:PROD_REMOTE_ROOT/public_html/api/_lib/bootstrap.php"
+          $uploadCommand = "php '$remoteHelperDirectory/upload-takeaway-print-helper.php' --bootstrap='$bootstrapPath' --manifest='$remoteHelperDirectory/takeaway_print_downloads.php' --artifact-dir='$remoteHelperDirectory' --helper-only"
           & ssh.exe @sshOptions -p $env:SSH_PORT $sshTarget $uploadCommand
           if ($LASTEXITCODE -ne 0) { throw "Takeaway artifact upload/checksum verification failed; website was not activated" }
           $cleanupCommand = "rm -f -- '$remoteHelperDirectory/TN-Company-Takeaway-Print-Helper-Setup.exe' '$remoteHelperDirectory/TN-Company-Takeaway-Print-Helper-Setup.exe.sha256' '$remoteHelperDirectory/tn-company-takeaway-print-helper-windows-x64.zip' '$remoteHelperDirectory/tn-company-takeaway-print-helper-windows-x64.zip.sha256' '$remoteHelperDirectory/upload-takeaway-print-helper.php' '$remoteHelperDirectory/r2_storage.php' '$remoteHelperDirectory/takeaway_print_downloads.php' && rmdir '$remoteHelperDirectory'"
@@ -232,7 +241,7 @@ jobs:
           & scp.exe @sshOptions -P $env:SSH_PORT $normalizedScript "${sshTarget}:$remoteScript"
           if ($LASTEXITCODE -ne 0) { throw "Cannot upload deployment script" }
 
-          $remoteCommand = "chmod 700 '$remoteScript' && '$remoteScript' '$env:GITHUB_SHA' '$remoteArchive'"
+          $remoteCommand = "chmod 700 '$remoteScript' && PROD_REMOTE_ROOT='$env:PROD_REMOTE_ROOT' PROD_SITE_URL='$env:PROD_SITE_URL' '$remoteScript' '$env:GITHUB_SHA' '$remoteArchive'"
           & ssh.exe @sshOptions -p $env:SSH_PORT $sshTarget $remoteCommand
           if ($LASTEXITCODE -ne 0) { throw "Production activation failed" }
 
@@ -241,7 +250,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $response = & curl.exe --fail --silent --show-error --retry 3 --retry-delay 2 `
-            https://tnservice.vn/api/health.php
+            "$env:PROD_SITE_URL/api/health.php"
           if ($LASTEXITCODE -ne 0) { throw "Public production health request failed" }
           Write-Host $response
           if ($response -notmatch '"ok"\s*:\s*true') { throw "Unexpected production health response" }

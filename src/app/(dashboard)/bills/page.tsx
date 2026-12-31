@@ -1167,7 +1167,7 @@ export default function BillsPage() {
                                   ) : null}
                                 </td>
                                 <td className="px-4 py-3 text-slate-700">
-                                  {created ? created.toLocaleString("vi-VN") : "Chưa có"}
+                                  {created ? created.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Chưa có"}
                                 </td>
                                 <td className="px-4 py-3 font-semibold text-slate-900">
                                   {bill.tableNumber || "Không rõ"}
@@ -1256,7 +1256,7 @@ export default function BillsPage() {
                                   {bill.id}
                                 </p>
                                 <p className="mt-1 text-xs text-slate-500">
-                                  {created ? created.toLocaleString("vi-VN") : "Chưa có"}
+                                  {created ? created.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Chưa có"}
                                 </p>
                               </div>
                               {isCancelled ? (

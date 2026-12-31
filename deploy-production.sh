@@ -4,9 +4,18 @@ set -Eeuo pipefail
 
 release_id="${1:?Usage: deploy-production.sh RELEASE_ID ARCHIVE_PATH}"
 archive_path="${2:?Usage: deploy-production.sh RELEASE_ID ARCHIVE_PATH}"
-app_root="/var/www/tnservice.vn"
-web_root="$app_root/public"
-deploy_root="$app_root/.deploy"
+app_root="${PROD_REMOTE_ROOT:?Set PROD_REMOTE_ROOT to the Hostinger domain root}"
+site_url="${PROD_SITE_URL:?Set PROD_SITE_URL to the public HTTPS origin}"
+if [[ ! "$app_root" =~ ^/home/[a-zA-Z0-9._-]+/domains/[a-zA-Z0-9.-]+$ ]]; then
+  echo "Invalid Hostinger domain root." >&2
+  exit 1
+fi
+if [[ ! "$site_url" =~ ^https://[a-zA-Z0-9.-]+$ ]]; then
+  echo "Invalid public HTTPS origin." >&2
+  exit 1
+fi
+web_root="$app_root/public_html"
+deploy_root="$app_root/.tncompany-deploy"
 stage_root="$deploy_root/staging"
 backup_root="$deploy_root/backups"
 stage_path="$stage_root/$release_id"
@@ -92,8 +101,7 @@ fi
 
 health_response=""
 if ! health_response="$(curl --fail --silent --show-error --max-time 15 \
-  --resolve tnservice.vn:443:127.0.0.1 \
-  https://tnservice.vn/api/health.php)"; then
+  "$site_url/api/health.php")"; then
   rollback
   exit 1
 fi
