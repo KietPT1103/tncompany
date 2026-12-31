@@ -48,6 +48,26 @@ function pos_timestamp($value): ?array
     return $seconds === false ? null : ['seconds' => $seconds, 'nanoseconds' => 0];
 }
 
+function pos_bill_timestamp($value): ?array
+{
+    if ($value === null || $value === '') return null;
+    try {
+        // Bill DATETIME columns are written by MySQL in UTC. Do not interpret
+        // their timezone-free value using PHP's Asia/Ho_Chi_Minh timezone.
+        $seconds = (new DateTimeImmutable((string) $value, new DateTimeZone('UTC')))->getTimestamp();
+        return ['seconds' => $seconds, 'nanoseconds' => 0];
+    } catch (Throwable) {
+        return null;
+    }
+}
+
+function pos_bill_mysql_datetime_utc($value): ?string
+{
+    if ($value === null || $value === '') return null;
+    $seconds = strtotime((string) $value);
+    return $seconds === false ? null : gmdate('Y-m-d H:i:s', $seconds);
+}
+
 function pos_mysql_datetime($value): ?string
 {
     if ($value === null || $value === '') return null;
@@ -521,8 +541,8 @@ function pos_map_bills(array $rows): array
             'cashierId' => $row['cashier_id'] ?: '',
             'cashierName' => $row['cashier_name'] ?: '',
             'orderSource' => ($row['order_source'] ?? 'pos') === 'bar' ? 'bar' : 'pos',
-            'createdAt' => pos_timestamp($row['created_at']),
-            'cancelledAt' => pos_timestamp($row['cancelled_at']),
+            'createdAt' => pos_bill_timestamp($row['created_at']),
+            'cancelledAt' => pos_bill_timestamp($row['cancelled_at']),
             'cancelledBy' => $row['cancelled_by'] ?: '',
         ];
     }, $rows);
@@ -767,8 +787,8 @@ if ($method === 'GET' && $resource === 'bills') {
     $businessDates=($_GET['dateBasis'] ?? '')==='business' && !empty(stores_find(db(),$posStoreId)['isTakeAway']);
     if ($businessDates) takeaway_shifts_schema(db());
     $dateColumn=$businessDates?takeaway_business_date_sql('bills','created_at'):'created_at';
-    if (!empty($_GET['startDate'])) { $where[] = "$dateColumn>=:start_date"; $date=pos_mysql_datetime($_GET['startDate']); $params['start_date'] = $businessDates?substr($date,0,10):$date; }
-    if (!empty($_GET['endDate'])) { $where[] = "$dateColumn<=:end_date"; $date=pos_mysql_datetime($_GET['endDate']); $params['end_date'] = $businessDates?substr($date,0,10):$date; }
+    if (!empty($_GET['startDate'])) { $where[] = "$dateColumn>=:start_date"; $date=pos_bill_mysql_datetime_utc($_GET['startDate']); $params['start_date'] = $businessDates?substr($date,0,10):$date; }
+    if (!empty($_GET['endDate'])) { $where[] = "$dateColumn<=:end_date"; $date=pos_bill_mysql_datetime_utc($_GET['endDate']); $params['end_date'] = $businessDates?substr($date,0,10):$date; }
     $limit = pos_limit($_GET['limit'] ?? 100);
     $offset = pos_offset($_GET['offset'] ?? 0);
     $statement = db()->prepare('SELECT * FROM bills WHERE ' . implode(' AND ', $where) . " ORDER BY created_at DESC, id DESC LIMIT $limit OFFSET $offset");
@@ -872,7 +892,7 @@ if ($method === 'PATCH' && $resource === 'bills') {
     $fields = []; $params = ['id' => $id];
     $map = ['tableNumber'=>'table_number','note'=>'note','total'=>'total','subtotalBeforeSurcharge'=>'subtotal_before_surcharge','surchargeTotal'=>'surcharge_total','discountType'=>'discount_type','discountValue'=>'discount_value','discountAmount'=>'discount_amount','status'=>'status','paymentMethod'=>'payment_method','cashReceived'=>'cash_received','changeAmount'=>'change_amount','shiftId'=>'shift_id','cashierId'=>'cashier_id','cashierName'=>'cashier_name'];
     foreach ($map as $key => $column) if (array_key_exists($key, $body)) { $fields[] = "$column=:$key"; $params[$key] = $body[$key] === '' ? null : $body[$key]; }
-    if (!empty($body['createdAt'])) { $fields[] = 'created_at=:createdAt'; $params['createdAt'] = pos_mysql_datetime($body['createdAt']); }
+    if (!empty($body['createdAt'])) { $fields[] = 'created_at=:createdAt'; $params['createdAt'] = pos_bill_mysql_datetime_utc($body['createdAt']); }
     if (($body['action'] ?? '') === 'cancel') { $fields[] = "status='cancelled'"; $fields[] = 'cancelled_at=NOW()'; $fields[] = 'cancelled_by=:cancelledBy'; $params['cancelledBy'] = trim((string) ($body['cancelledBy'] ?? '')); }
     db()->beginTransaction();
     try {
