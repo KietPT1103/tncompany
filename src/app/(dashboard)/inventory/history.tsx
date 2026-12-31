@@ -8,6 +8,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Download, LoaderCircle, RefreshCw, Se
 import { exportInventoryHistory } from "./inventoryHistoryExport";
 import { useStore } from "@/context/StoreContext";
 import { getAllInventoryHistory, type InventoryHistoryEntry } from "@/services/inventoryHistoryService";
+import { formatVietnamTime } from "@/lib/vietnamDateTime";
 
 const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const number = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: 3 });
@@ -90,7 +91,7 @@ export default function InventoryHistoryTab() {
           <thead className="bg-emerald-950 text-left text-white"><tr>{["Ngày","Loại","Mã phiếu","Mã NL","Tên nguyên liệu","Số lượng","Tồn trước → sau","Đơn vị","Đơn giá","Thành tiền","Người nhập/xuất","NCC/Nơi nhận","Trạng thái","Ghi chú"].map((label) => <th key={label} className="px-3 py-3">{label}</th>)}</tr></thead>
           <tbody className="divide-y">
             {!loading && paged.items.map(({ entry, item }) => <tr key={entry.type + entry.id + item.id} className="hover:bg-emerald-50/50">
-              <td className="whitespace-nowrap px-3 py-3">{new Date(entry.date + "T00:00:00").toLocaleDateString("vi-VN")}<span className="block text-xs text-slate-500">{entry.createdAt?.slice(11,19)}</span></td>
+              <td className="whitespace-nowrap px-3 py-3">{new Date(entry.date + "T12:00:00+07:00").toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}<span className="block text-xs text-slate-500">{formatVietnamTime(entry.createdAt, "UTC")}</span></td>
               <td className="px-3 py-3"><span className={entry.type === "receipt" ? "inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 font-bold text-emerald-800" : "inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 font-bold text-amber-800"}>{entry.type === "receipt" ? <ArrowDownToLine className="h-3.5 w-3.5" /> : <ArrowUpFromLine className="h-3.5 w-3.5" />}{entry.type === "check" ? "Kiểm / sửa tồn" : entry.type === "receipt" ? "Nhập" : "Xuất"}</span></td>
               <td className="px-3 py-3 font-bold text-emerald-800">{entry.code}</td>
               <td className="px-3 py-3 font-mono">{item.ingredientCode}</td>

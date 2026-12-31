@@ -1,5 +1,6 @@
 import { SelectBox } from "@/components/ui/SelectBox";
 import { InventoryDateFilter } from "@/components/ui/InventoryDateFilter";
+import { formatVietnamDateTime } from "@/lib/vietnamDateTime";
 import { inventoryToday } from "@/lib/inventoryPeriods";
 import { Pagination } from "@/components/ui/Pagination";
 import { InventoryIssueFormDialog } from "./InventoryIssueFormDialog";
@@ -373,7 +374,7 @@ export default function InventoryIssuesPage() {
         </div>
         {loading ? <div className="p-12 text-center text-slate-500">Đang tải...</div> : issues.length === 0 ? <div className="p-12 text-center text-slate-500"><ClipboardList className="mx-auto mb-2 text-slate-300" />Chưa có phiếu xuất kho.</div> : <div className="issue-history overflow-x-auto"><table className="w-full min-w-[950px] text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="p-4">Thời gian tạo</th><th className="p-4">Mã phiếu</th><th className="p-4">Nơi nhận</th><th className="p-4">Người xuất</th><th className="p-4 text-right">Số dòng</th><th className="p-4 text-right">Tổng lượng</th><th className="p-4">Kho</th><th className="p-4">In tự động</th><th className="p-4"></th></tr></thead><tbody className="divide-y">{issues.map((issue) => {
           const printStatus = issue.printJob ? getPrintStatusPresentation(issue.printJob.status) : null;
-          return <tr key={issue.id} className="hover:bg-slate-50"><td className="issue-time p-4">{new Date(issue.createdAt).toLocaleString("vi-VN")}<small className="block font-semibold text-emerald-700">{issueShiftLabel(issue.shiftType)}</small></td>
+          return <tr key={issue.id} className="hover:bg-slate-50"><td className="issue-time p-4">{formatVietnamDateTime(issue.createdAt, "UTC")}<small className="block font-semibold text-emerald-700">{issueShiftLabel(issue.shiftType)}</small></td>
             <td className="issue-code p-4">
               <button type="button" aria-haspopup="dialog" aria-label={`Xem chi tiết phiếu ${issue.issueCode}`}
                 className="min-h-9 whitespace-nowrap font-bold text-emerald-800 underline decoration-emerald-300 underline-offset-4 hover:decoration-emerald-800"
@@ -383,7 +384,7 @@ export default function InventoryIssuesPage() {
             <td data-label="Người xuất" className="p-4">{issue.issuedBy}</td>
             <td data-label="Số dòng" className="p-4 text-right">{issue.itemCount}</td>
             <td data-label="Tổng lượng" className="p-4 text-right font-bold">{quantity(issue.totalQuantity)}</td>
-            <td className="issue-status p-4"><IssueStatus status={issue.status} />{issue.status === "cancelled" && <div className="mt-2 max-w-64 text-xs text-rose-700"><p className="whitespace-pre-wrap break-words">Lý do: {issue.cancelReason}</p><p>{issue.cancelledBy} · {issue.cancelledAt ? new Date(issue.cancelledAt).toLocaleString("vi-VN") : ""}</p></div>}</td>
+            <td className="issue-status p-4"><IssueStatus status={issue.status} />{issue.status === "cancelled" && <div className="mt-2 max-w-64 text-xs text-rose-700"><p className="whitespace-pre-wrap break-words">Lý do: {issue.cancelReason}</p><p>{issue.cancelledBy} · {issue.cancelledAt ? formatVietnamDateTime(issue.cancelledAt, "UTC") : ""}</p></div>}</td>
             <td data-label="In tự động" className="issue-print p-4">{printStatus ? <><span className={`rounded-full px-3 py-1 text-xs font-bold ${printStatus.className}`}>{printStatus.label}</span>{issue.printJob?.lastError && <small className="mt-1 block max-w-48 text-rose-700" title={issue.printJob.lastError}>{issue.printJob.lastError}</small>}</> : <span className="text-slate-400">—</span>}</td>
             <td className="issue-actions p-4 text-right"><div className="flex flex-wrap justify-end gap-3">{issue.status === "completed" && printStatus?.canReprint && <button disabled={reprintingJobId === issue.id} onClick={() => void reprint(issue)} className="inline-flex items-center gap-1 font-bold text-blue-700 disabled:opacity-50"><RotateCcw className="h-4 w-4" /> In lại</button>}
               {canManualPrintInventoryIssue(issue.status) && <button onClick={() => printInventoryIssue(issue)} className="inline-flex items-center gap-1 font-bold text-emerald-700"><Printer className="h-4 w-4" /> In thủ công</button>}

@@ -96,7 +96,7 @@ if ($method === 'GET') {
         return [
             'issueId' => (string) $row['id'], 'issueCode' => (string) $row['issue_code'],
             'issueDate' => (string) $row['issue_date'], 'destination' => (string) $row['destination'],
-            'issuedBy' => (string) ($row['issued_by'] ?? ''), 'completedAt' => $row['completed_at'] ?: null,
+            'issuedBy' => (string) ($row['issued_by'] ?? ''), 'completedAt' => field_inventory_utc_iso($row['completed_at'] ?? null),
             'items' => preparation_issue_items((string) $row['id']),
         ];
     }, $pendingStatement->fetchAll());
@@ -117,9 +117,9 @@ if ($method === 'GET') {
             'id' => (string) $row['id'], 'issueId' => (string) $row['issue_id'],
             'issueCode' => (string) ($row['issue_code'] ?? ''), 'receiptCode' => (string) $row['receipt_code'],
             'receiptDate' => (string) $row['receipt_date'], 'receivedBy' => (string) $row['received_by'],
-            'note' => (string) ($row['note'] ?? ''), 'createdAt' => (string) $row['created_at'], 'items' => $items,
+            'note' => (string) ($row['note'] ?? ''), 'createdAt' => field_inventory_utc_iso($row['created_at']) ?? '', 'items' => $items,
             'status' => (string) $row['status'], 'cancelReason' => (string) ($row['cancel_reason'] ?? ''),
-            'cancelledBy' => $row['cancelled_by'] ?: null, 'cancelledAt' => $row['cancelled_at'] ?: null,
+            'cancelledBy' => $row['cancelled_by'] ?: null, 'cancelledAt' => field_inventory_utc_iso($row['cancelled_at'] ?? null),
         ];
     }, $historyStatement->fetchAll());
     respond_ok(['pending' => $pending, 'history' => $history]);

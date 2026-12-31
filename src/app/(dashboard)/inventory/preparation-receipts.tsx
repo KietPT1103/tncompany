@@ -2,6 +2,7 @@ import { InventoryDateFilter } from "@/components/ui/InventoryDateFilter";
 import { InventoryPagination } from "@/components/ui/InventoryPagination";
 import { paginateItems } from "@/lib/listPagination";
 import { inventoryToday } from "@/lib/inventoryPeriods";
+import { formatVietnamDateTime } from "@/lib/vietnamDateTime";
 import { createElement as h, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Inbox, LoaderCircle, RefreshCw } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -135,7 +136,7 @@ export default function PreparationReceiptsTab() {
             h("span", { className: `warehouse-badge ${record.status === "cancelled" ? "status-cancelled" : ""}` }, record.status === "cancelled" ? "Đã hủy" : "Đã nhận"),
             record.status === "cancelled" ? h("div", { className: "mt-2 max-w-64 text-sm text-rose-700" },
               h("p", { className: "whitespace-pre-wrap break-words" }, `Lý do: ${record.cancelReason || "—"}`),
-              h("p", {}, `${record.cancelledBy || ""}${record.cancelledAt ? ` · ${new Date(record.cancelledAt).toLocaleString("vi-VN")}` : ""}`)) : null),
+              h("p", {}, `${record.cancelledBy || ""}${record.cancelledAt ? ` · ${formatVietnamDateTime(record.cancelledAt, "UTC")}` : ""}`)) : null),
           h("td", { className: "px-4 py-3" }, role === "admin" && record.status !== "cancelled" ? h("button", { disabled: saving, onClick: () => requestCancellation(record), className: "warehouse-button text-rose-700 disabled:opacity-50" }, "Hủy phiếu") : null))))),
       history.length === 0 ? h("div", { className: "p-10 text-center text-slate-500" }, "Chưa có lần nhận kho pha chế.") : null,h(InventoryPagination,{page:paged.pagination.currentPage,pageSize,total:history.length,onPageChange:setPage,onPageSizeChange:setPageSize,disabled:loading||saving}))),
     h(ConfirmDialog, {

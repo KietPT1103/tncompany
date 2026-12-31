@@ -8,6 +8,7 @@ import {
 } from "@/services/inventoryReceiptService";
 import { apiRequest } from "@/lib/api";
 import { inventoryToday } from "@/lib/inventoryPeriods";
+import { formatVietnamDateTime } from "@/lib/vietnamDateTime";
 import { normalizeSearchText } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import { getSuppliers, type Supplier } from "@/services/suppliers";
@@ -314,7 +315,7 @@ export default function FieldInventoryReceiptDetailPage() {
               </div>
               <p className="mt-2 flex items-center gap-2 text-sm text-slate-600">
                 <Clock3 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                {new Date(receipt.createdAt).toLocaleString("vi-VN")}
+                {formatVietnamDateTime(receipt.createdAt, "UTC")}
               </p>
             </div>
             <button type="button" aria-expanded={extraActionsOpen} onClick={() => setExtraActionsOpen(value => !value)} className="min-h-11 self-start text-sm font-semibold text-slate-600 sm:hidden">{extraActionsOpen ? "Ẩn thao tác khác" : "Thao tác khác · Khóa / Hủy / Xóa"}</button>

@@ -55,6 +55,7 @@ import ShiftManagement from "@/components/ShiftManagement";
 import RoleGuard from "@/components/RoleGuard";
 import { useAuth } from "@/context/AuthContext";
 import { useStore } from "@/context/StoreContext";
+import { formatVietnamDateTime } from "@/lib/vietnamDateTime";
 import { hasPermission } from "@/lib/permissions";
 import {
   BillDatePreset,
@@ -1451,7 +1452,7 @@ export default function BillsPage() {
                                 </td>
                                 <td className="px-4 py-3 text-slate-700">
                                   {happenedAt
-                                    ? happenedAt.toLocaleString("vi-VN")
+                                    ? happenedAt.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
                                     : "Chưa có"}
                                 </td>
                                 <td className="px-4 py-3">
@@ -1546,7 +1547,7 @@ export default function BillsPage() {
                                   {voucher.code || voucher.id}
                                 </p>
                                 <p className="mt-1 text-xs text-slate-500">
-                                  {happenedAt ? happenedAt.toLocaleString("vi-VN") : "Chưa có"}
+                                  {happenedAt ? happenedAt.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Chưa có"}
                                 </p>
                               </div>
                               <span
@@ -1800,7 +1801,7 @@ export default function BillsPage() {
                 <Button variant="ghost" onClick={() => setPreviewingVoucher(null)}>Đóng</Button>
               </div>
               <div className="grid gap-3 border-b bg-slate-50 px-5 py-3 text-sm sm:grid-cols-3"><div><span className="text-slate-500">Ngày nhập</span><strong className="block">{previewingVoucher.evidence.receiptDate ? new Date(`${previewingVoucher.evidence.receiptDate}T12:00:00`).toLocaleDateString("vi-VN") : "—"}</strong></div><div><span className="text-slate-500">Nhà cung cấp</span><strong className="block">{previewingVoucher.evidence.supplierName || "Chưa nhập"}</strong></div><div><span className="text-slate-500">Giá trị phiếu nhập</span><strong className="block text-emerald-800">{formatCurrency(previewingVoucher.evidence.totalAmount)} VND</strong></div></div>
-              <div className="grid gap-4 p-5 sm:grid-cols-2">{previewingVoucher.evidence.images.map((image) => <figure key={image.id} className="overflow-hidden rounded-lg border bg-slate-50"><PrivateApiImage src={image.url} alt={`Minh chứng ${previewingVoucher.evidence?.receiptCode}`} className="max-h-[560px] w-full object-contain" />{(image.capturedAt || image.locationAddress) && <figcaption className="border-t p-3 text-xs text-slate-600">{image.capturedAt ? new Date(image.capturedAt).toLocaleString("vi-VN") : ""}{image.locationAddress ? ` · ${image.locationAddress}` : ""}</figcaption>}</figure>)}</div>
+              <div className="grid gap-4 p-5 sm:grid-cols-2">{previewingVoucher.evidence.images.map((image) => <figure key={image.id} className="overflow-hidden rounded-lg border bg-slate-50"><PrivateApiImage src={image.url} alt={`Minh chứng ${previewingVoucher.evidence?.receiptCode}`} className="max-h-[560px] w-full object-contain" />{(image.capturedAt || image.locationAddress) && <figcaption className="border-t p-3 text-xs text-slate-600">{image.capturedAt ? formatVietnamDateTime(image.capturedAt, "Asia/Ho_Chi_Minh") : ""}{image.locationAddress ? ` · ${image.locationAddress}` : ""}</figcaption>}</figure>)}</div>
             </div>
           </div>
         )}

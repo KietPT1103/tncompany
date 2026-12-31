@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import type { InventoryHistoryEntry, InventoryHistoryItem } from "@/services/inventoryHistoryService";
+import { formatVietnamTime } from "@/lib/vietnamDateTime";
 
 type HistoryRow = { entry: InventoryHistoryEntry; item: InventoryHistoryItem };
 type HistoryFilters = { storeId: string; dateFrom: string; dateTo: string; type: "all" | InventoryHistoryEntry["type"]; query: string };
@@ -23,7 +24,7 @@ export function buildInventoryHistoryWorkbook(rows: readonly HistoryRow[], filte
   });
   for (const {entry,item} of rows) {
     const row = sheet.addRow([
-      `${entry.date}${entry.createdAt?.slice(11,19) ? " " + entry.createdAt.slice(11,19) : ""}`,
+      `${entry.date}${entry.createdAt ? " " + formatVietnamTime(entry.createdAt, "UTC") : ""}`,
       types[entry.type],entry.code,item.ingredientCode,item.ingredientName,item.quantity,
       item.stockBefore ?? null,item.stockAfter ?? null,item.unit,
       entry.type === "receipt" ? item.unitCost : null,
