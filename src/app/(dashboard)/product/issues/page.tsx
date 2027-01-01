@@ -123,6 +123,11 @@ export default function InventoryIssuesPage() {
     requestAnimationFrame(() => lastLine.current?.scrollIntoView({ block: "start" }));
   }
 
+  function reloadIssueIngredients() {
+    setError("");
+    getIngredients(storeId).then(result => setIngredients(result.items)).catch(reason => setError(reason instanceof Error ? reason.message : "Không thể tải lại danh mục kho."));
+  }
+
   useEffect(() => {
     if (!user?.uid) {
       setActiveShift(null);
@@ -174,10 +179,16 @@ export default function InventoryIssuesPage() {
     }, 0)).toLocaleString("vi-VN")} đ`;
 
   function updateLine(index: number, patch: Partial<DraftLine>) {
-    setForm((current) => ({
-      ...current,
-      items: current.items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item),
-    }));
+    setForm((current) => {
+      const items = current.items.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item);
+      const changed = items[index];
+      if (!patch.ingredientCode || !changed?.ingredientCode) return { ...current, items };
+      const duplicateIndex = items.findIndex((item, itemIndex) => itemIndex !== index && item.ingredientCode === changed.ingredientCode);
+      if (duplicateIndex < 0) return { ...current, items };
+      const target = items[duplicateIndex];
+      items[duplicateIndex] = { ...target, quantity: String(number(target.quantity) + number(changed.quantity)), note: [target.note, changed.note].filter(Boolean).join("; ") };
+      return { ...current, items: items.filter((_, itemIndex) => itemIndex !== index) };
+    });
   }
 
   function edit(issue: InventoryIssue) {
@@ -337,7 +348,7 @@ export default function InventoryIssuesPage() {
             <span>Tổng <span className="hidden lg:inline">số lượng</span> {quantity(total)}</span><span>Giá trị <span className="hidden lg:inline">quy đổi</span> {totalValue}</span>
           </div>
           <div className="inventory-issue-actions flex flex-wrap items-center justify-between gap-2 p-3">
-          <button disabled={saving} onClick={addLine} className="inline-flex min-h-10 items-center gap-2 rounded-md border px-4 font-semibold hover:bg-slate-50"><Plus className="h-4 w-4" /> Thêm dòng</button>
+          <div className="flex flex-wrap gap-2"><button disabled={saving} onClick={addLine} className="inline-flex min-h-10 items-center gap-2 rounded-md border px-4 font-semibold hover:bg-slate-50"><Plus className="h-4 w-4" /> Thêm dòng</button><button type="button" disabled={saving} onClick={reloadIssueIngredients} className="inline-flex min-h-10 items-center rounded-md border border-emerald-700 px-4 font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50">Tải lại danh mục</button></div>
           <div className="inventory-issue-save flex flex-wrap gap-2">{form.status !== "completed" && <button disabled={saving} onClick={() => void save("draft")} className="inline-flex min-h-11 items-center gap-2 rounded-md border border-emerald-800 px-3 font-bold text-emerald-900 disabled:opacity-50"><Save className="h-4 w-4" /> Lưu nháp</button>}
             <button disabled={saving} onClick={() => void save("completed")} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-emerald-800 px-3 font-bold text-white hover:bg-emerald-900 disabled:opacity-50"><PackageMinus className="h-4 w-4" /> <span className="hidden lg:inline">{form.status === "completed" ? "Lưu & điều chỉnh tồn" : "Hoàn thành & trừ kho"}</span><span className="lg:hidden">{form.status === "completed" ? "Lưu sửa" : "Trừ kho"}</span></button></div>
         </div>

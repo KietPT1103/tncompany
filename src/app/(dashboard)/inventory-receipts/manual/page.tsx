@@ -52,6 +52,23 @@ export default function ManualInventoryReceiptPage() {
   const [error, setError] = useState("");
   const [activeShift, setActiveShift] = useState<CashierShift | null>(null);
 
+  async function reloadReferenceData() {
+    setLoading(true);
+    setError("");
+    try {
+      const [ingredientResult, supplierResult, availableEvidence] = await Promise.all([
+        getIngredients(storeId), getSuppliers(storeId), getAvailableInventoryEvidence(storeId),
+      ]);
+      setIngredients(ingredientResult.items.filter((item) => item.isActive));
+      setSuppliers(supplierResult.items.filter((item) => item.isActive));
+      setEvidence(availableEvidence);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Không thể tải dữ liệu nhập kho.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   useEffect(() => {
     if (!user?.uid) {
       setActiveShift(null);
@@ -84,7 +101,22 @@ export default function ManualInventoryReceiptPage() {
   }, { quantity: 0, amount: 0 }), [items]);
 
   function updateLine(index: number, patch: Partial<DraftLine>) {
-    setItems((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
+    setItems((current) => {
+      const next = current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item);
+      const changed = next[index];
+      if (!patch.ingredientCode || !changed?.ingredientCode) return next;
+      const duplicateIndex = next.findIndex((item, itemIndex) => itemIndex !== index && item.ingredientCode === changed.ingredientCode);
+      if (duplicateIndex < 0) return next;
+      const target = next[duplicateIndex];
+      const oldQuantity = parseNumber(target.quantity);
+      const addedQuantity = parseNumber(changed.quantity);
+      const totalQuantity = oldQuantity + addedQuantity;
+      const weightedCost = totalQuantity > 0
+        ? (oldQuantity * parseNumber(target.unitCost) + addedQuantity * parseNumber(changed.unitCost)) / totalQuantity
+        : parseNumber(target.unitCost);
+      next[duplicateIndex] = { ...target, quantity: String(totalQuantity), unitCost: String(Math.round(weightedCost * 100) / 100), note: [target.note, changed.note].filter(Boolean).join("; ") };
+      return next.filter((_, itemIndex) => itemIndex !== index);
+    });
   }
 
   async function submit() {
@@ -138,10 +170,10 @@ export default function ManualInventoryReceiptPage() {
   return <div className="warehouse-ui min-h-screen bg-slate-50 p-4 font-sans text-slate-950 sm:p-6 2xl:p-8">
     <div className="mx-auto max-w-[1680px]">
       <button onClick={() => navigate("/admin/inventory?tab=receipts")} className="inline-flex min-h-10 items-center gap-2 font-bold text-emerald-800 hover:text-emerald-950"><ArrowLeft className="h-4 w-4" /> Sổ kho</button>
-      <header className="mt-4"><div className="text-sm font-bold uppercase tracking-[.2em] text-amber-600">Thu ngân ghi sổ</div>
+      <header className="mt-4 flex flex-wrap items-end justify-between gap-3"><div><div className="text-sm font-bold uppercase tracking-[.2em] text-amber-600">Thu ngân ghi sổ</div>
         <h1 className="mt-2 text-3xl font-black text-emerald-950 sm:text-4xl">Nhập nguyên liệu vào kho</h1>
         <p className="mt-2 text-slate-600">Dùng khi mua nguyên liệu về. Hoàn thành phiếu sẽ cộng tồn ngay và lưu lại người nhập liệu.</p>
-        <p className="mt-1 text-sm font-semibold text-emerald-700">{activeShift ? `Đang ghi nhận theo ${activeShift.shiftType === "single" ? "ca làm việc" : `Ca ${activeShift.shiftType.slice(-1)}`}` : "Không có ca đang mở"}</p></header>
+        <p className="mt-1 text-sm font-semibold text-emerald-700">{activeShift ? `Đang ghi nhận theo ${activeShift.shiftType === "single" ? "ca làm việc" : `Ca ${activeShift.shiftType.slice(-1)}`}` : "Không có ca đang mở"}</p></div><button type="button" disabled={loading || saving} onClick={() => void reloadReferenceData()} className="inline-flex min-h-10 items-center gap-2 rounded-md border border-emerald-700 px-4 font-bold text-emerald-800 disabled:opacity-50">Tải lại danh mục</button></header>
       {error && <div className="mt-5 rounded-lg border border-rose-200 bg-rose-50 p-3 font-semibold text-rose-700">{error}</div>}
       <section className="mt-6 overflow-hidden rounded-xl border bg-white shadow-sm">
         <div className="grid gap-4 border-b bg-emerald-950 p-5 text-white md:grid-cols-2 xl:grid-cols-4">
