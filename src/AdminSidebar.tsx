@@ -52,6 +52,7 @@ type NavItem = {
   exact?: boolean;
   hidden?: boolean;
   restaurantOnly?: boolean;
+  openInNewTab?: boolean;
 };
 
 type NavGroup = {
@@ -140,6 +141,7 @@ const navGroups: NavGroup[] = [
       {
         href: "/pos",
         label: "Bán hàng POS",
+        openInNewTab: true,
         icon: ReceiptText,
         permission: "bills.access",
       },
@@ -691,6 +693,8 @@ export default function AdminSidebar({
                             <Link
                               key={item.href}
                               href={item.href}
+                              target={item.openInNewTab ? "_blank" : undefined}
+                              rel={item.openInNewTab ? "noopener" : undefined}
                               onClick={closeMobileMenu}
                               aria-current={isActive ? "page" : undefined}
                               tabIndex={isGroupOpen ? undefined : -1}
