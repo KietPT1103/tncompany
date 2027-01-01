@@ -84,6 +84,7 @@ import { takeawayShiftReportHtml } from '@/features/stores/takeawayShiftReport';
 import { takeawayReprintMode } from "@/services/takeawayReprintService";
 import { supportsCashierShifts, parseOpeningCash, normalizeOpeningCashInput } from "@/lib/cashierShiftPolicy";
 import { normalizeSearchText } from "@/lib/utils";
+import { formatVietnamDateTime } from "@/lib/vietnamDateTime";
 import { businessDate, isPreviousDayShift, hasShiftAcknowledgement, acknowledgePreviousDayShift, shiftAcknowledgementKey } from "@/lib/shiftDay";
 import { getOrCreatePosDevice, PosDeviceIdentity } from "@/lib/posDevice";
 import {
@@ -2627,7 +2628,9 @@ export default function CafePosPage() {
         const shiftDate = activeShift.openedAt?.seconds
           ? new Date(activeShift.openedAt.seconds * 1000)
           : new Date();
-        const { start, end } = getLocalDayRange(toLocalDateInput(shiftDate));
+        const day = businessDate(shiftDate);
+        const start = new Date(day + "T00:00:00+07:00");
+        const end = new Date(day + "T23:59:59.999+07:00");
         const shiftTypes: Exclude<ShiftType, "single">[] = [
           "shift_1",
           "shift_2",
@@ -2721,9 +2724,12 @@ export default function CafePosPage() {
       const diff = closingCash - reconciledClosingCash;
       const diffInfo = getCashDifferenceInfo(diff);
       const openedAtText = activeShift.openedAt?.seconds
-        ? new Date(activeShift.openedAt.seconds * 1000).toLocaleString("vi-VN")
-        : new Date().toLocaleString("vi-VN");
-      const closedAtText = new Date().toLocaleString("vi-VN");
+        ? formatVietnamDateTime(new Date(activeShift.openedAt.seconds * 1000).toISOString())
+        : "—";
+      const closedAtText = formatVietnamDateTime(
+        closingResult.closedAt ?? closingResult.report?.closedAt ?? new Date().toISOString(),
+        "Asia/Ho_Chi_Minh",
+      );
       const printHtmlContent = shiftHandoverReportHtml({
         storeId, shiftLabel: getShiftLabel(activeShift.shiftType), activeShift, openedAtText, closedAtText,
         closeShiftSummary, closeShiftDrinkItems, closeShiftBakeryItems, reconciledClosingCash,

@@ -52,7 +52,7 @@ function pos_bill_timestamp($value): ?array
 {
     if ($value === null || $value === '') return null;
     try {
-        // POS DATETIME columns are stored as UTC. Do not interpret their
+        // Bill and bar ticket DATETIME columns are stored as UTC. Do not interpret their
         // timezone-free values using PHP's Asia/Ho_Chi_Minh timezone.
         $seconds = (new DateTimeImmutable((string) $value, new DateTimeZone('UTC')))->getTimestamp();
         return ['seconds' => $seconds, 'nanoseconds' => 0];
@@ -1352,10 +1352,10 @@ if ($method === 'POST' && $resource === 'shifts') {
             db()->prepare(
                 'INSERT INTO cashier_shifts (
                     id,store_id,cashier_uid,cashier_name,shift_type,status,
-                    opening_cash,open_note,opened_by_device_id,opened_by_device_name
+                    opening_cash,open_note,opened_by_device_id,opened_by_device_name,opened_at
                  ) VALUES (
                     :id,:store_id,:cashier_uid,:cashier_name,:shift_type,\'open\',
-                    :opening_cash,:open_note,:device_id,:device_name
+                    :opening_cash,:open_note,:device_id,:device_name,:opened_at
                  )'
             )->execute([
                 'id' => $id,
@@ -1364,6 +1364,8 @@ if ($method === 'POST' && $resource === 'shifts') {
                 'cashier_name' => $cashierName,
                 'shift_type' => in_array($body['shiftType'] ?? 'single', ['shift_1','shift_2','shift_3','single'], true) ? $body['shiftType'] : 'single',
                 'opening_cash' => $openingCash,
+                // Use the same local clock as closed_at and takeaway shifts, not MySQL's UTC default.
+                'opened_at' => date('Y-m-d H:i:s'),
                 'open_note' => trim((string) ($body['openNote'] ?? '')),
                 'device_id' => $deviceId,
                 'device_name' => $deviceName !== '' ? $deviceName : 'Thiết bị POS',
@@ -1430,7 +1432,7 @@ if ($method === 'PATCH' && $resource === 'shifts') {
     }
     revsheet_queue_closed_shift(db(),$posStoreId,$id);
     realtime_publish($posStoreId,'shifts-updated',['id'=>$id,'action'=>'closed']);
-    respond_ok(['updated'=>true,'dailyProducts'=>$dailyProducts] + ($transferOut === null ? [] : ['transferOut'=>$transferOut]));
+    respond_ok(['updated'=>true,'closedAt'=>$closedShift['closed_at'],'dailyProducts'=>$dailyProducts] + ($transferOut === null ? [] : ['transferOut'=>$transferOut]));
 }
 
 if ($method === 'GET' && $resource === 'live-orders') {

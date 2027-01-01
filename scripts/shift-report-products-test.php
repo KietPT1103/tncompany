@@ -9,9 +9,10 @@ CREATE TABLE products(store_id TEXT,product_code TEXT,product_name TEXT);
 INSERT INTO products VALUES('farm','adult','Vé người lớn'),('farm','free','Vé miễn phí'),('farm','horse','Vé ngựa 30p'),('cafe','coffee','Coffee');
 CREATE TABLE bills(id TEXT,store_id TEXT,status TEXT,created_at TEXT);
 CREATE TABLE bill_items(bill_id TEXT,menu_id TEXT,quantity REAL);
-INSERT INTO bills VALUES('morning','farm','completed','2026-12-05 08:00:00'),('afternoon','farm','completed','2026-12-05 14:00:00'),
-('void','farm','cancelled','2026-12-05 10:00:00'),('old','farm','completed','2026-12-04 23:59:59'),
-('later','farm','completed','2026-12-05 20:00:00'),('other','cafe','completed','2026-12-05 09:00:00');
+-- Bills use UTC. Test midnight, the exact close and one second on either side.
+INSERT INTO bills VALUES('morning','farm','completed','2026-12-04 17:00:00'),('afternoon','farm','completed','2026-12-05 11:00:00'),
+('void','farm','cancelled','2026-12-05 10:00:00'),('old','farm','completed','2026-12-04 16:59:59'),
+('later','farm','completed','2026-12-05 11:00:01'),('other','cafe','completed','2026-12-05 09:00:00');
 INSERT INTO bill_items VALUES('morning','adult',2),('morning','free',3),('afternoon','ADULT',4),('void','adult',100),('old','adult',100),('later','adult',100),('other','adult',100);");
 $config = stores_save($p,['role'=>'admin'],'farm',['shiftReportProducts'=>[['code'=>'adult','name'=>'ignored'],['code'=>'free'],['code'=>'horse']]]);
 check(count($config['shiftReportProducts'] ?? []) === 3, 'Selected products must persist');

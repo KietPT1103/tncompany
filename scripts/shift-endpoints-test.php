@@ -56,6 +56,7 @@ $response=endpoint($closeHandler,$close,200);
 check(($response['dailyProducts']['items'][0]['quantity'] ?? null)===3.0,'Closing endpoint returns configured daily quantities');
 check(shift_report_products_saved($pdo,'cafe','close-test')['items'][0]['quantity']===3.0,'Closing endpoint persists quantities for reprint');
 $closed=$pdo->query("SELECT * FROM cashier_shifts WHERE id='close-test'")->fetch();
+check(($response['closedAt'] ?? null)===$closed['closed_at'],'Print must use the persisted close time');
 check($closed['status']==='closed' && (float)$closed['cash_sales']===50.0 && (float)$closed['closing_cash']===100.0,'Close totals wrong');
 endpoint($closeHandler,$close,409);
 try { pos_validate_shift_for_write(['shiftId'=>'wrong'],['id'=>'cashier2','role'=>'user'],'cafe'); throw new RuntimeException('Closed shift accepted'); }
@@ -80,7 +81,10 @@ $pdo->exec("UPDATE cashier_shifts SET status='closed' WHERE id='first-today'");
 $pdo->exec("UPDATE cashier_shifts SET opened_at='2026-01-01 08:00:00' WHERE id='previous'");
 endpoint($openHandler,array_replace($open,['shiftType'=>'shift_3','confirmReopen'=>true]),409);
 $pdo->prepare("UPDATE cashier_shifts SET opened_at=? WHERE id='previous'")->execute([date('Y-m-d 08:00:00')]);
+$beforeOpen=date('Y-m-d H:i:s');
 endpoint($openHandler,$open+['confirmReopen'=>true],201);
+$openedAt=$pdo->query("SELECT opened_at FROM cashier_shifts WHERE id='opened-test'")->fetchColumn();
+check($openedAt >= $beforeOpen && $openedAt <= date('Y-m-d H:i:s'),'Opening must use Vietnam time even when the database defaults to UTC');
 $result=endpoint($openHandler,$open,200);
 check($result['alreadyOpen']===true,'Existing open shift was duplicated');
 $pdo->exec("UPDATE stores SET takeaway_shift_enabled=1 WHERE id='cafe'");
