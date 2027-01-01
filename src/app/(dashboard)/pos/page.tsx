@@ -1851,11 +1851,12 @@ export default function CafePosPage() {
   };
 
   const formatPrepTicketDateTime = (date: Date) => {
-    const dateText = date.toLocaleDateString("vi-VN");
+    const dateText = date.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
     const timeText = date.toLocaleTimeString("vi-VN", {
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
+      timeZone: "Asia/Ho_Chi_Minh",
     });
     return `${dateText} ${timeText}`;
   };
