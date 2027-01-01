@@ -358,6 +358,8 @@ export default function CafePosPage() {
   );
   const [isPaying, setIsPaying] = useState(false);
   const paymentInFlightRef = useRef(false);
+  const kitchenJobInFlightRef = useRef(false);
+  const [isSubmittingKitchenAddedItems, setIsSubmittingKitchenAddedItems] = useState(false);
   const checkoutRequestIdRef = useRef<string | null>(null);
   const [newTableName, setNewTableName] = useState("");
   const [newTableArea, setNewTableArea] = useState("");
@@ -1999,6 +2001,7 @@ export default function CafePosPage() {
   ]);
 
   const handleSubmitKitchenAddedItems = async () => {
+    if (kitchenJobInFlightRef.current) return;
     if (!isRestaurantServer) return;
     if (!storeId) {
       alert("Thiếu thông tin cửa hàng. Vui lòng tải lại trang.");
@@ -2040,6 +2043,8 @@ export default function CafePosPage() {
     );
     const skippedItemCount = incrementalItems.length - printableItems.length;
 
+    kitchenJobInFlightRef.current = true;
+    setIsSubmittingKitchenAddedItems(true);
     try {
       if (printableItems.length > 0) {
         await createKitchenPrintJob({
@@ -2062,8 +2067,13 @@ export default function CafePosPage() {
       alert(
         "Không tạo được phiếu in món mới. Vui lòng kiểm tra mạng và quyền Firestore."
       );
+      kitchenJobInFlightRef.current = false;
+      setIsSubmittingKitchenAddedItems(false);
       return;
     }
+
+    kitchenJobInFlightRef.current = false;
+    setIsSubmittingKitchenAddedItems(false);
 
     setPendingAddedItems((prev) => {
       const next = { ...prev };
@@ -4312,7 +4322,8 @@ export default function CafePosPage() {
                         <Button
                           className="w-full gap-2 bg-emerald-600 hover:bg-emerald-700 sm:w-auto"
                           onClick={() => void handleSubmitKitchenAddedItems()}
-                          disabled={pendingAddedCount === 0}
+                          disabled={pendingAddedCount === 0 || isSubmittingKitchenAddedItems}
+                          isLoading={isSubmittingKitchenAddedItems}
                         >
                           <Printer className="h-4 w-4" />
                           Lưu món mới ({pendingAddedCount})
