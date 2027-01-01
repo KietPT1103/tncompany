@@ -12,7 +12,10 @@ function opening_cash_reserve(string $storeId, string $name): ?int
     if (preg_match('/^(?:(?:quầy|qua\x{0302}\x{0300}y)\s+)?c(?:à|a\x{0300}?)\s*go$/iuD', $name)) {
         return 500_000;
     }
-    if (preg_match('/^(?:quầy\s+)?(?:la\s*c(?:à|a\x{0300}?)|l(?:ó|o\x{0301}?)c\s*c(?:ó|o\x{0301}?)c)$/iuD', $name)) {
+    if (preg_match('/^(?:(?:quầy|qua\x{0302}\x{0300}y)\s+)?la\s*c(?:à|a\x{0300}?)$/iuD', $name)) {
+        return 300_000;
+    }
+    if (preg_match('/^(?:quầy\s+)?l(?:ó|o\x{0301}?)c\s*c(?:ó|o\x{0301}?)c$/iuD', $name)) {
         return 0;
     }
     return null;
