@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+require_once __DIR__.'/vietnam_time.php';
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/ingredients.php';
@@ -848,7 +849,7 @@ function products_inventory_list_consumptions(string $storeId, int $limit = 10):
                 'totalConsumedCost' => (float) $row['total_consumed_cost'],
                 'note' => $row['note'] !== null ? (string) $row['note'] : '',
                 'createdBy' => $row['created_by'] !== null ? (string) $row['created_by'] : '',
-                'createdAt' => (string) $row['created_at'],
+                'createdAt' => vn_from_utc($row['created_at']),
             ];
         },
         $statement->fetchAll()

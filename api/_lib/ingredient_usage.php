@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/vietnam_time.php';
 
 // Reporting snapshots do not move inventory. Each recipe is stored per one sold unit.
 function ingredient_usage_ensure_schema(): void
@@ -100,8 +101,8 @@ function ingredient_usage_report(string $store, string $from, string $to): array
         LEFT JOIN products p ON p.store_id=b.store_id AND p.product_code=bi.menu_id
         WHERE b.store_id=:store AND b.status=\'completed\' AND b.created_at>=:start AND b.created_at<:end
         ORDER BY bi.menu_id,b.created_at');
-    $end = (new DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d');
-    $statement->execute(['store'=>$store, 'start'=>$from.' 00:00:00', 'end'=>$end.' 00:00:00']);
+    [$start,$end] = vn_utc_range($from,$to);
+    $statement->execute(['store'=>$store, 'start'=>$start, 'end'=>$end]);
     $sales = []; $ingredients = []; $total = 0.0; $pending = 0.0;
     while ($row = $statement->fetch()) {
         $quantity = (float)$row['quantity'];
@@ -133,13 +134,13 @@ function ingredient_usage_pending_bills(string $store, string $from, string $to,
 {
     $limit = max(1, min(200, $limit));
     $fetchLimit = $limit + 1;
-    $end = (new DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d').' 00:00:00';
+    [$start,$end] = vn_utc_range($from,$to);
     $statement = db()->prepare("SELECT b.id FROM bills b
         WHERE b.store_id=:store AND b.status='completed' AND b.created_at>=:start AND b.created_at<:end AND b.id>:cursor
         AND EXISTS (SELECT 1 FROM bill_items bi LEFT JOIN bill_recipe_snapshots s ON s.bill_id=bi.bill_id AND s.menu_id=bi.menu_id
             WHERE bi.bill_id=b.id AND s.recipe_json IS NULL)
         ORDER BY b.id LIMIT $fetchLimit");
-    $statement->execute(['store'=>$store,'start'=>$from.' 00:00:00','end'=>$end,'cursor'=>$cursor]);
+    $statement->execute(['store'=>$store,'start'=>$start,'end'=>$end,'cursor'=>$cursor]);
     $ids = $statement->fetchAll(PDO::FETCH_COLUMN);
     $hasMore = count($ids) > $limit;
     $ids = array_slice($ids, 0, $limit);

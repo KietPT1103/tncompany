@@ -28,6 +28,7 @@ try {
         $s = db()->prepare('SELECT id,actor_name,reason,before_json,after_json,transfers_json,created_at FROM cashier_shift_corrections WHERE store_id=? AND shift_id=? ORDER BY id DESC LIMIT 30');
         $s->execute([$posStoreId,$id]);
         $review['history']=$s->fetchAll();
+        foreach ($review['history'] as $index=>$entry) $review['history'][$index]['created_at']=vn_from_utc($entry['created_at']);
         $review['shift']=pos_shift_payload($review['shift']);
         respond_ok($review);
     }

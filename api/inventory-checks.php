@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+require_once __DIR__ . '/_lib/vietnam_time.php';
 require_once __DIR__ . '/_lib/search.php';
 require_once __DIR__ . '/_lib/inventory_check_validation.php';
 
@@ -230,9 +231,9 @@ function inventory_checks_load_one(string $checkId): ?array
         'varianceValueTotal' => (float) $check['variance_value_total'],
         'createdBy' => $check['created_by'] !== null ? (string) $check['created_by'] : '',
         'completedBy' => $check['completed_by'] !== null ? (string) $check['completed_by'] : '',
-        'completedAt' => $check['completed_at'] !== null ? (string) $check['completed_at'] : null,
-        'createdAt' => (string) $check['created_at'],
-        'updatedAt' => (string) $check['updated_at'],
+        'completedAt' => $check['completed_at'] ? vn_from_utc(inventory_check_completed_utc($check['check_code'], $check['completed_at'])) : null,
+        'createdAt' => $check['created_at'] ? vn_from_utc($check['created_at']) : '',
+        'updatedAt' => $check['updated_at'] ? vn_from_utc($check['updated_at']) : '',
         'items' => $items,
     ];
 }
@@ -352,9 +353,9 @@ if ($method === 'GET') {
                 'varianceValueTotal' => (float) $row['variance_value_total'],
                 'createdBy' => $row['created_by'] !== null ? (string) $row['created_by'] : '',
                 'completedBy' => $row['completed_by'] !== null ? (string) $row['completed_by'] : '',
-                'completedAt' => $row['completed_at'] !== null ? (string) $row['completed_at'] : null,
-                'createdAt' => (string) $row['created_at'],
-                'updatedAt' => (string) $row['updated_at'],
+                'completedAt' => $row['completed_at'] ? vn_from_utc(inventory_check_completed_utc($row['check_code'], $row['completed_at'])) : null,
+                'createdAt' => $row['created_at'] ? vn_from_utc($row['created_at']) : '',
+                'updatedAt' => $row['updated_at'] ? vn_from_utc($row['updated_at']) : '',
                 'items' => $itemsByCheck[$checkId] ?? [],
             ];
         },

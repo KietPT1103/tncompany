@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/_lib/bootstrap.php';
+require_once __DIR__.'/_lib/vietnam_time.php';
 require_once __DIR__ . '/_lib/auth.php';
 require_once __DIR__ . '/_lib/field_inventory.php';
 require_once __DIR__ . '/_lib/ingredients.php';
@@ -123,9 +124,10 @@ $salesStatement = db()->prepare('SELECT pi.ingredient_id,SUM(bi.quantity*pi.quan
     JOIN products p ON p.store_id=b.store_id AND p.product_code=bi.menu_id
     JOIN product_ingredients pi ON pi.store_id=b.store_id AND pi.product_id=p.id
     JOIN ingredients prepared ON prepared.id=pi.ingredient_id AND EXISTS(SELECT 1 FROM ingredient_components recipe WHERE recipe.parent_ingredient_id=prepared.id)
-    WHERE b.store_id=:store AND b.status=:status AND DATE(b.created_at) BETWEEN :date_from AND :date_to
+    WHERE b.store_id=:store AND b.status=:status AND b.created_at>=:date_from AND b.created_at<:date_to
     GROUP BY pi.ingredient_id');
-$salesStatement->execute(['store'=>$storeId,'status'=>'completed','date_from'=>$from,'date_to'=>$to]); $used = [];
+[$salesFrom,$salesEnd]=vn_utc_range($from,$to);
+$salesStatement->execute(['store'=>$storeId,'status'=>'completed','date_from'=>$salesFrom,'date_to'=>$salesEnd]); $used = [];
 foreach ($salesStatement->fetchAll() as $row) $used[(string)$row['ingredient_id']] = (float)$row['quantity'];
 
 $statement = db()->prepare('SELECT prepared.id,prepared.ingredient_code,prepared.ingredient_name,

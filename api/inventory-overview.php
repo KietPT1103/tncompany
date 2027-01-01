@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/_lib/bootstrap.php';
+require_once __DIR__.'/_lib/vietnam_time.php';
 require_once __DIR__ . '/_lib/auth.php';
 require_once __DIR__ . '/_lib/field_inventory.php';
 require_once __DIR__ . '/_lib/products_inventory.php';
@@ -70,8 +71,9 @@ $preparedOpeningBySource=$loadPreparedBySource($preparedOpeningCount['id']??null
 $canCalculateLoss=$hasExactOpening&&$hasExactClosing&&$hasExactPreparedOpening&&$hasExactPreparedClosing;
 $s=db()->prepare('SELECT pri.ingredient_id,SUM(pri.actual_quantity) quantity FROM preparation_receipt_items pri JOIN preparation_receipts pr ON pr.id=pri.receipt_id WHERE pr.store_id=:store AND pr.status="completed" AND pr.receipt_date BETWEEN :date_from AND :date_to GROUP BY pri.ingredient_id');
 $s->execute(['store'=>$store,'date_from'=>$from,'date_to'=>$to]);$issued=[];foreach($s->fetchAll()as$row)$issued[(string)$row['ingredient_id']]=(float)$row['quantity'];
-$s=db()->prepare('SELECT bi.menu_id productCode,MAX(bi.name) productName,SUM(bi.quantity) quantity FROM bill_items bi JOIN bills b ON b.id=bi.bill_id WHERE b.store_id=:store AND b.status=:completed_status AND DATE(b.created_at) BETWEEN :date_from AND :date_to GROUP BY bi.menu_id');
-$s->execute(['store'=>$store,'completed_status'=>'completed','date_from'=>$from,'date_to'=>$to]);$sales=[];foreach($s->fetchAll()as$row)$sales[]=['productCode'=>(string)$row['productCode'],'productName'=>(string)$row['productName'],'quantity'=>(float)$row['quantity']];
+$s=db()->prepare('SELECT bi.menu_id productCode,MAX(bi.name) productName,SUM(bi.quantity) quantity FROM bill_items bi JOIN bills b ON b.id=bi.bill_id WHERE b.store_id=:store AND b.status=:completed_status AND b.created_at>=:date_from AND b.created_at<:date_to GROUP BY bi.menu_id');
+[$salesFrom,$salesEnd]=vn_utc_range($from,$to);
+$s->execute(['store'=>$store,'completed_status'=>'completed','date_from'=>$salesFrom,'date_to'=>$salesEnd]);$sales=[];foreach($s->fetchAll()as$row)$sales[]=['productCode'=>(string)$row['productCode'],'productName'=>(string)$row['productName'],'quantity'=>(float)$row['quantity']];
 $preview=products_inventory_resolve_consumption_preview($store,$sales);$used=[];foreach($preview['items']as$row)$used[(string)$row['productId']]=(float)$row['quantity'];
 $s=db()->prepare('SELECT id,ingredient_code,ingredient_name,COALESCE(NULLIF(base_unit,""),unit) unit,cost,stock_quantity,preparation_stock_quantity,conversion_source_ingredient_id FROM ingredients WHERE store_id=:store AND is_active=1 AND COALESCE(item_kind,"ingredient")<>"fresh" ORDER BY ingredient_name');$s->execute(['store'=>$store]);
 $items=[];$totals=['warehouseQuantity'=>0.0,'counterQuantity'=>0.0,'usedQuantity'=>0.0,'usedValue'=>0.0,'lossQuantity'=>0.0,'lossValue'=>0.0,'lossPercent'=>null,'warehouseValue'=>0.0,'counterValue'=>0.0];

@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+require_once __DIR__.'/vietnam_time.php';
 
 const INVENTORY_ISSUE_PRINT_JOB_STATUSES = ['pending', 'processing', 'printed', 'failed', 'cancelled', 'uncertain'];
 const INVENTORY_ISSUE_PRINT_JOB_CANCELLABLE_STATUSES = ['pending', 'failed'];
@@ -100,7 +101,7 @@ function inventory_issue_print_jobs_document(array $job): array
         'destination' => (string) $issue['destination'],
         'issuedBy' => (string) ($issue['issued_by'] ?? ''),
         'note' => (string) ($issue['note'] ?? ''),
-        'completedAt' => $issue['completed_at'] ?: $issue['created_at'],
+        'completedAt' => vn_from_utc($issue['completed_at'] ?: $issue['created_at']),
         'items' => $items,
     ];
 }

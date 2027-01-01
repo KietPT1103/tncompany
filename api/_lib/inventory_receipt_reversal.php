@@ -10,8 +10,8 @@ function inventory_reverse_receipt_stock(PDO $pdo, string $id, array $receipt, a
     $q = $pdo->prepare('SELECT m.ingredient_id,SUM(m.quantity) quantity FROM inventory_stock_movements m WHERE m.receipt_id=:id AND m.ingredient_id IS NOT NULL GROUP BY m.ingredient_id ORDER BY m.ingredient_id');
     $q->execute(['id'=>$id]); $movements=$q->fetchAll();
     if ($movements !== []) {
-        $header=$pdo->prepare('INSERT INTO inventory_checks (id,store_id,check_code,check_date,status,note,completed_at,completed_by,created_by) VALUES (:id,:store,:code,CURDATE(),"completed",:note,NOW(),:actor,:creator)');
-        $header->execute(['id'=>$checkId,'store'=>$receipt['store_id'],'code'=>'XN-'.$id,'note'=>$auditReason,'actor'=>$actor,'creator'=>$actor]);
+        $header=$pdo->prepare('INSERT INTO inventory_checks (id,store_id,check_code,check_date,status,note,completed_at,completed_by,created_by) VALUES (:id,:store,:code,:check_day,"completed",:note,NOW(),:actor,:creator)');
+        $header->execute(['check_day'=>date('Y-m-d'),'id'=>$checkId,'store'=>$receipt['store_id'],'code'=>'XN-'.$id,'note'=>$auditReason,'actor'=>$actor,'creator'=>$actor]);
         $detail=$pdo->prepare('INSERT INTO inventory_check_items (check_id,ingredient_id,product_code,product_name,system_quantity,is_counted,actual_quantity,variance_quantity,unit_cost,variance_value,note) VALUES (:check_id,:ingredient,:code,:name,:before,1,:after,:variance,:cost,:value,:note)');
         foreach ($movements as $movement) {
             $lock=$pdo->prepare('SELECT * FROM ingredients WHERE id=:id AND store_id=:store '.($pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite'?'':' FOR UPDATE'));

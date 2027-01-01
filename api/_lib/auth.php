@@ -388,11 +388,12 @@ function auth_current_user(): ?array
          FROM api_tokens t
          INNER JOIN users u ON u.id = t.user_id
          WHERE t.token_hash = :token_hash
-           AND t.expires_at > NOW()
+           AND t.expires_at > :now_local
            AND u.is_active = 1
          LIMIT 1'
     );
     $statement->execute([
+        'now_local' => date('Y-m-d H:i:s'),
         'token_hash' => auth_hash_token($token),
     ]);
     $row = $statement->fetch();

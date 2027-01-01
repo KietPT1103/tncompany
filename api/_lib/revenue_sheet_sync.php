@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/vietnam_time.php';
 require_once __DIR__.'/revenue_sheets.php';
 require_once __DIR__.'/takeaway_shifts.php';
 
@@ -65,7 +66,8 @@ function revsheet_load_days(PDO $pdo,string $store,string $month): array
         $q=$pdo->prepare('SELECT b.*'.$join.'JOIN bills b ON b.shift_id=s.id AND b.store_id=s.store_id WHERE '.$filter);$q->execute($params);$bills=$q->fetchAll();
         $q=$pdo->prepare('SELECT v.*'.$join.'JOIN cash_vouchers v ON v.shift_id=s.id AND v.store_id=s.store_id WHERE '.$filter);$q->execute($params);$vouchers=$q->fetchAll();
         $orphanParams=[$store,$start.' 00:00:00',$end.' 00:00:00'];
-        $q=$pdo->prepare('SELECT b.*,SUBSTR(b.created_at,1,10) AS transaction_date FROM bills b LEFT JOIN cashier_shifts s ON s.id=b.shift_id AND s.store_id=b.store_id WHERE b.store_id=? AND b.created_at>=? AND b.created_at<? AND s.id IS NULL');$q->execute($orphanParams);$unassignedBills=$q->fetchAll();
+        $billDay=vn_sql_day($pdo,'b.created_at');
+        $q=$pdo->prepare('SELECT b.*,'.$billDay.' AS transaction_date FROM bills b LEFT JOIN cashier_shifts s ON s.id=b.shift_id AND s.store_id=b.store_id WHERE b.store_id=? AND b.created_at>=? AND b.created_at<? AND s.id IS NULL');$q->execute([$store,vn_to_utc($start),vn_to_utc($end)]);$unassignedBills=$q->fetchAll();
         $q=$pdo->prepare('SELECT v.*,SUBSTR(v.happened_at,1,10) AS transaction_date FROM cash_vouchers v LEFT JOIN cashier_shifts s ON s.id=v.shift_id AND s.store_id=v.store_id WHERE v.store_id=? AND v.happened_at>=? AND v.happened_at<? AND s.id IS NULL');$q->execute($orphanParams);$unassignedVouchers=$q->fetchAll();
         $pdo->commit();
     } catch (Throwable $e) {if($pdo->inTransaction())$pdo->rollBack();throw $e;}

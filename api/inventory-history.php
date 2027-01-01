@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/_lib/bootstrap.php';
+require_once __DIR__.'/_lib/vietnam_time.php';
 require_once __DIR__ . '/_lib/auth.php';
 require_once __DIR__ . '/_lib/field_inventory.php';
 require_once __DIR__ . '/_lib/products_inventory.php';
@@ -49,16 +50,17 @@ foreach (['issue', 'receipt'] as $direction) {
     $otherColumn = $outgoing ? 'destination_store_id' : 'source_store_id';
     $beforeColumn = $outgoing ? 'source_before' : 'destination_before';
     $afterColumn = $outgoing ? 'source_after' : 'destination_after';
+    $movementDay = vn_sql_day(db(), 't.created_at');
     $sql = "SELECT :direction movement_type,t.id,CONCAT('BTP-',LEFT(t.id,8)) code,
-        DATE(t.created_at) movement_date,'completed' status,t.created_at,t.actor actor_name,
+        $movementDay movement_date,'completed' status,t.created_at,t.actor actor_name,
         CONCAT('Chuyển bán thành phẩm · ',COALESCE(s.name,t.$otherColumn)) counterpart,
         t.note,0 total_amount,1 item_id,t.ingredient_code,t.ingredient_name,t.unit,t.quantity,
         0 unit_cost,0 line_total,t.note item_note,t.$beforeColumn stock_before,t.$afterColumn stock_after
         FROM inventory_prepared_transfers t LEFT JOIN stores s ON s.id=t.$otherColumn
         WHERE t.$storeColumn=:store";
     $params = ['direction'=>$direction,'store'=>$storeId];
-    if ($dateFrom !== '') { $sql .= ' AND DATE(t.created_at)>=:date_from'; $params['date_from']=$dateFrom; }
-    if ($dateTo !== '') { $sql .= ' AND DATE(t.created_at)<=:date_to'; $params['date_to']=$dateTo; }
+    if ($dateFrom !== '') { $sql .= ' AND t.created_at>=:date_from'; $params['date_from']=vn_to_utc($dateFrom); }
+    if ($dateTo !== '') { $sql .= ' AND t.created_at<:date_to'; $params['date_to']=vn_to_utc($dateTo.' 00:00:00 +1 day'); }
     $q=db()->prepare($sql); $q->execute($params); $rows=array_merge($rows,$q->fetchAll());
 }
 if (in_array($type, ['all','receipt'], true)) {
@@ -112,9 +114,12 @@ $grouped = [];
 foreach ($rows as $row) {
     $key = (string) $row['movement_type'] . ':' . (string) $row['id'];
     if (!isset($grouped[$key])) {
+        $createdUtc = $row['movement_type'] === 'check'
+            ? inventory_check_completed_utc($row['code'], $row['created_at'])
+            : $row['created_at'];
         $grouped[$key] = [
             'id'=>(string)$row['id'],'type'=>(string)$row['movement_type'],'code'=>(string)$row['code'],
-            'date'=>(string)$row['movement_date'],'status'=>(string)$row['status'],'createdAt'=>field_inventory_utc_iso($row['created_at']) ?? '',
+            'date'=>(string)$row['movement_date'],'status'=>(string)$row['status'],'createdAt'=>field_inventory_utc_iso($createdUtc) ?? '',
             'actorName'=>(string)$row['actor_name'],'counterpart'=>(string)$row['counterpart'],
             'note'=>(string)($row['note']??''),'totalAmount'=>(float)($row['total_amount']??0),
             'totalQuantity'=>0.0,'items'=>[],
