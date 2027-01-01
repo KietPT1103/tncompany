@@ -52,8 +52,8 @@ function pos_bill_timestamp($value): ?array
 {
     if ($value === null || $value === '') return null;
     try {
-        // Bill DATETIME columns are written by MySQL in UTC. Do not interpret
-        // their timezone-free value using PHP's Asia/Ho_Chi_Minh timezone.
+        // POS DATETIME columns are stored as UTC. Do not interpret their
+        // timezone-free values using PHP's Asia/Ho_Chi_Minh timezone.
         $seconds = (new DateTimeImmutable((string) $value, new DateTimeZone('UTC')))->getTimestamp();
         return ['seconds' => $seconds, 'nanoseconds' => 0];
     } catch (Throwable) {
@@ -1495,13 +1495,16 @@ if (in_array($resource, ['kitchen-jobs','bar-jobs'], true)) {
             $day=DateTimeImmutable::createFromFormat('!Y-m-d',$date,$timezone);
             if (!$day || $day->format('Y-m-d')!==$date) respond_error('Ngày pha chế không hợp lệ',422);
             $where.=' AND created_at>=:day_start AND created_at<:day_end';
-            $params['day_start']=$day->format('Y-m-d H:i:s');
-            $params['day_end']=$day->modify('+1 day')->format('Y-m-d H:i:s');
+            // bar_print_jobs timestamps are stored as UTC DATETIME values.
+            // Convert the local business-day boundaries before querying them.
+            $utc=new DateTimeZone('UTC');
+            $params['day_start']=$day->setTimezone($utc)->format('Y-m-d H:i:s');
+            $params['day_end']=$day->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s');
         }
         $order=$view==='history'?'COALESCE(collected_at, workflow_updated_at, created_at) DESC':'created_at';
         $limit=$view==='history'?' LIMIT 100':'';
         $select=$prefix==='bar'?"{$jobTable}.*,COALESCE((SELECT cashier_name FROM bills WHERE bills.id={$jobTable}.bill_id LIMIT 1),'') AS created_by_name":"{$jobTable}.*";
-        $statement=db()->prepare("SELECT {$select} FROM {$jobTable} WHERE store_id=:store_id AND {$where} ORDER BY {$order},id{$limit}");$statement->execute($params);$rows=$statement->fetchAll();$ids=array_map(static fn(array $r):string=>(string)$r['id'],$rows);$items=pos_job_items($itemTable,$ids);pos_polling_response(array_map(static fn(array $row):array=>['id'=>(string)$row['id'],'storeId'=>(string)$row['store_id'],'orderKey'=>(string)$row['table_number'],'tableNumber'=>(string)$row['table_number'],'sourceBillId'=>$row['bill_id']?:'','createdByName'=>(string)($row['created_by_name']??''),'items'=>$items[(string)$row['id']]??[],'status'=>(string)$row['status'],'workflowStatus'=>(string)($row['workflow_status']??'new'),'createdAt'=>pos_timestamp($row['created_at']),'workflowUpdatedAt'=>pos_timestamp($row['workflow_updated_at']??null),'collectedAt'=>pos_timestamp($row['collected_at']??null),'printedAt'=>pos_timestamp($row['printed_at']),'printedByTerminal'=>$row['terminal_name']?:''],$rows));
+        $statement=db()->prepare("SELECT {$select} FROM {$jobTable} WHERE store_id=:store_id AND {$where} ORDER BY {$order},id{$limit}");$statement->execute($params);$rows=$statement->fetchAll();$ids=array_map(static fn(array $r):string=>(string)$r['id'],$rows);$items=pos_job_items($itemTable,$ids);pos_polling_response(array_map(static fn(array $row):array=>['id'=>(string)$row['id'],'storeId'=>(string)$row['store_id'],'orderKey'=>(string)$row['table_number'],'tableNumber'=>(string)$row['table_number'],'sourceBillId'=>$row['bill_id']?:'','createdByName'=>(string)($row['created_by_name']??''),'items'=>$items[(string)$row['id']]??[],'status'=>(string)$row['status'],'workflowStatus'=>(string)($row['workflow_status']??'new'),'createdAt'=>pos_bill_timestamp($row['created_at']),'workflowUpdatedAt'=>pos_bill_timestamp($row['workflow_updated_at']??null),'collectedAt'=>pos_bill_timestamp($row['collected_at']??null),'printedAt'=>pos_bill_timestamp($row['printed_at']),'printedByTerminal'=>$row['terminal_name']?:''],$rows));
     }
     if($method==='POST'){
         $sourceBillId=trim((string)($body['sourceBillId']??''));
@@ -1516,12 +1519,13 @@ if (in_array($resource, ['kitchen-jobs','bar-jobs'], true)) {
         if($items===[]) respond_ok(['id'=>'','skipped'=>true],200);
         db()->beginTransaction();
         try{
-            db()->prepare("INSERT INTO {$jobTable} (id,store_id,bill_id,table_number,status,note) VALUES (:id,:store_id,:bill_id,:table_number,'pending',:note)")->execute([
+            db()->prepare("INSERT INTO {$jobTable} (id,store_id,bill_id,table_number,status,note,created_at) VALUES (:id,:store_id,:bill_id,:table_number,'pending',:note,:created_at)")->execute([
                 'id'=>$id,
                 'store_id'=>trim((string)($body['storeId']??'')),
                 'bill_id'=>$sourceBillId?:null,
                 'table_number'=>trim((string)($body['tableNumber']??'')),
                 'note'=>trim((string)($body['orderKey']??'')),
+                'created_at'=>gmdate('Y-m-d H:i:s'),
             ]);
             $s=db()->prepare("INSERT INTO {$itemTable} (job_id,menu_id,name,quantity,note) VALUES (:job_id,:menu_id,:name,:quantity,:note)");
             foreach($items as $item)$s->execute(['job_id'=>$id,'menu_id'=>trim((string)($item['menuId']??'')),'name'=>trim((string)($item['name']??'')),'quantity'=>(float)($item['quantity']??0),'note'=>trim((string)($item['note']??''))]);
@@ -1538,9 +1542,10 @@ if (in_array($resource, ['kitchen-jobs','bar-jobs'], true)) {
         if($prefix==='bar'&&array_key_exists('workflowStatus',$body)){
             $workflowStatus=trim((string)$body['workflowStatus']);
             if(!in_array($workflowStatus,['new','preparing','ready','collected'],true)) respond_error('Trạng thái pha chế không hợp lệ',422);
-            db()->prepare("UPDATE bar_print_jobs SET workflow_status=:workflow_status,workflow_updated_at=NOW(),collected_at=IF(:is_collected=1,NOW(),NULL) WHERE id=:id")->execute(['id'=>$id,'workflow_status'=>$workflowStatus,'is_collected'=>$workflowStatus==='collected'?1:0]);
+            $updatedAt=gmdate('Y-m-d H:i:s');
+            db()->prepare("UPDATE bar_print_jobs SET workflow_status=:workflow_status,workflow_updated_at=:updated_at,collected_at=:collected_at WHERE id=:id")->execute(['id'=>$id,'workflow_status'=>$workflowStatus,'updated_at'=>$updatedAt,'collected_at'=>$workflowStatus==='collected'?$updatedAt:null]);
         }else{
-            db()->prepare("UPDATE {$jobTable} SET status='printed',printed_at=NOW(),terminal_name=:terminal WHERE id=:id")->execute(['id'=>$id,'terminal'=>trim((string)($body['terminalName']??''))]);
+            db()->prepare("UPDATE {$jobTable} SET status='printed',printed_at=:printed_at,terminal_name=:terminal WHERE id=:id")->execute(['id'=>$id,'printed_at'=>gmdate('Y-m-d H:i:s'),'terminal'=>trim((string)($body['terminalName']??''))]);
         }
         realtime_publish($posStoreId,$prefix.'-jobs-updated',['id'=>$id,'action'=>'updated']);
         respond_ok(['updated'=>true]);
