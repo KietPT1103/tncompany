@@ -12,6 +12,7 @@ export type StoreRecord = {
   takeawayShiftEnabled: boolean;
   discoGiftsEnabled?: boolean;
   checksOpeningCash?: boolean;
+  keepsClosingCash?: boolean;
   takeawayShiftCount: number;
   takeawayFinalShift: number;
   isActive: boolean;

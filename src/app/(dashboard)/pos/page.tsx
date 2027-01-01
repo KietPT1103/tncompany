@@ -1,4 +1,4 @@
-import { closingTillEntry, getTillReserve, shouldNetDailyShifts, tillRowsHtml, tillSummary, type TillEntry } from '@/features/stores/tillReserve';
+import { closingTillEntry, dailyReserveBalance, getTillReserve, nextOpeningLabel, shouldNetDailyShifts, tillRowsHtml, tillSummary, type TillEntry } from '@/features/stores/tillReserve';
 import { printShiftSlip, usesShiftSlipPrinter } from "@/services/printShiftSlip";
 import { DiscoGiftPicker } from "@/features/stores/DiscoGiftPicker";
 import { SelectBox } from "@/components/ui/SelectBox";
@@ -445,6 +445,17 @@ export default function CafePosPage() {
   }, [showOpenShiftModal, checkOpeningMinimum, storeId, assignedTakeawayShift]);
   const openingAmount = parseOpeningCash(openingCashInput, allowsZeroOpeningCash);
   const belowMinimum = checkOpeningMinimum && openingMinimum != null && openingAmount !== null && openingAmount < openingMinimum;
+  const blockLowOpening = belowMinimum && [2, 3].includes(Number(assignedTakeawayShift)) && currentStore?.keepsClosingCash;
+  useEffect(() => {
+    if (!showOpenShiftModal || !blockLowOpening) return;
+    // Wait for the cashier to finish typing before showing the warning.
+    const timer = window.setTimeout(() => {
+      setOpeningWarning(
+        `Tiền đầu ca tối thiểu là ${formatCurrency(openingMinimum)} đ. Còn thiếu ${formatCurrency(openingMinimum - openingAmount)} đ.`
+      );
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [showOpenShiftModal, blockLowOpening, openingMinimum, openingAmount]);
   const [openingNote, setOpeningNote] = useState("");
   const [isOpeningShift, setIsOpeningShift] = useState(false);
 
@@ -2881,10 +2892,10 @@ export default function CafePosPage() {
               dailyTillRevenue
             )} đ</td></tr>
             <tr><td>Tiền dư</td><td class="right">${dailyCashSurplusText} đ</td></tr>
-            <tr><td>Tiền bàn giao</td><td class="right"><strong>${formatCurrency(
+            <tr><td>${dailyHandoverLabel}</td><td class="right"><strong>${formatCurrency(
               dailyAdjustedHandover
             )} đ</strong></td></tr>
-            ${tillRowsHtml(dailyTill)}
+            ${dayBalance ? `<tr><td>${nextOpeningLabel(dailyReportDate)}</td><td class="right">${formatCurrency(dayBalance.carry)} đ</td></tr>` : tillRowsHtml(dailyTill)}
             <tr><td>Chuyển khoản</td><td class="right">${formatCurrency(
               dailyReport.transferSales
             )} đ</td></tr>
@@ -3364,7 +3375,7 @@ export default function CafePosPage() {
   const dailyDrinkRows = dailyReportProductGroups[0]?.rows || [];
   const dailyDrinkTotal = dailyReportProductGroups[0]?.total || 0;
 
-  const dailyOpeningCash = useMemo(
+  const summedOpeningCash = useMemo(
     () => dailyReportShifts.reduce((total, shift) => total + Number(shift.openingCash || 0), 0),
     [dailyReportShifts]
   );
@@ -3376,11 +3387,15 @@ export default function CafePosPage() {
   const isFullDay = dailyReportShift === "all";
   // Use positive shifts for till top-ups so a short shift is never deducted twice.
   const dailyGrossHandover = getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, isFullDay);
-  const dailyAdjustedHandover = netShifts
+  const netHandover = netShifts
     ? getDailyAdjustedHandover(dailyReportShifts, dailyReportBills, dailyReportVouchers, isFullDay, true)
     : dailyGrossHandover;
+  const dayBalance = isFullDay ? dailyReserveBalance(storeId, reportStoreName, dailyReportShifts, netHandover) : undefined;
+  const dailyOpeningCash = dayBalance?.opening ?? summedOpeningCash;
+  const dailyAdjustedHandover = dayBalance?.handover ?? netHandover;
+  const dailyHandoverLabel = dayBalance ? "Bàn giao thực tế" : "Tiền bàn giao";
   const handoverSuffix = dailyReportShifts.some(shift => shift.status === "open") ? " (tạm tính)" : "";
-  const dailyTill = tillReserve !== undefined
+  const dailyTill = !dayBalance && tillReserve !== undefined
     ? getDailyTillSummary(dailyReportShifts, dailyReportBills, dailyReportVouchers, dailyGrossHandover, tillReserve, {
         showClosingShortage: netShifts && !isFullDay,
       })
@@ -5044,8 +5059,9 @@ export default function CafePosPage() {
                 inputMode="numeric"
               />
               {checkOpeningMinimum && openingMinimum != null && (
-                <p className="text-sm text-slate-600">
+                <p aria-live="polite" className={blockLowOpening ? "text-sm text-rose-700" : "text-sm text-slate-600"}>
                   Tiền két tối thiểu từ ca trước là {formatCurrency(openingMinimum)} đ.
+                  {blockLowOpening && ` Còn thiếu ${formatCurrency(openingMinimum - openingAmount)} đ. Vui lòng kiểm đếm lại hoặc báo quản lý.`}
                 </p>
               )}
               <Input
@@ -5069,7 +5085,7 @@ export default function CafePosPage() {
                 className="bg-sky-600 hover:bg-sky-700"
                 onClick={handleOpenShift}
                 isLoading={isOpeningShift || isLoadingShift}
-                disabled={!deviceIdentity?.id || openingAmount === null}
+                disabled={!deviceIdentity?.id || openingAmount === null || blockLowOpening}
               >
                 Mở ca
               </Button>
@@ -5384,7 +5400,8 @@ export default function CafePosPage() {
                         <div className="border-t pt-2 flex justify-between"><span>Tiền đầu ca</span><strong>{formatCurrency(dailyOpeningCash)} đ</strong></div>
                         <div className="flex justify-between"><span>Doanh thu két</span><strong>{formatCurrency(dailyTillRevenue)} đ</strong></div>
                         <div className="flex justify-between"><span>Tiền dư</span><strong className={dailyCashSurplus < 0 ? "text-rose-700" : "text-emerald-700"}>{dailyCashSurplusText} đ</strong></div>
-                        <div className="flex justify-between border-t pt-2"><span>Tiền bàn giao{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
+                        <div className="flex justify-between border-t pt-2"><span>{dailyHandoverLabel}{handoverSuffix}</span><strong className="text-sky-700">{formatCurrency(dailyAdjustedHandover)} đ</strong></div>
+                        {dayBalance && <div className="flex justify-between"><span>{nextOpeningLabel(dailyReportDate)}</span><strong>{formatCurrency(dayBalance.carry)} đ</strong></div>}
                         {dailyTill && (
                           <div className="flex justify-between gap-2">
                             <span>

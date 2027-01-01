@@ -28,7 +28,7 @@ foreach ([0, 909000, 924999] as $amount) {
     check(!$p->inTransaction(), 'Rejected opening releases the transaction');
 }
 $setName = $p->prepare("UPDATE stores SET name=? WHERE id='cart'");
-foreach (['Disco 1'=>1000000, 'Bậu'=>1000000, 'Cà Go'=>500000, 'La Cà'=>0, 'Lóc Cóc'=>0, 'Disco 2'=>1000000] as $name=>$reserve) {
+foreach (['Disco 1'=>1000000, 'Bậu'=>1000000, 'Cà Go'=>500000, 'La Cà'=>300000, 'Lóc Cóc'=>0, 'Disco 2'=>1000000] as $name=>$reserve) {
     $setName->execute([$name]);
     check(stores_map($store + ['name'=>$name])['checksOpeningCash'], "Missing POS check for $name");
     check(opening_cash_reserve('cart', $name) === $reserve, "Wrong reserve for $name");
@@ -45,8 +45,33 @@ takeaway_shift_close($p,'cart',$secondId,['role'=>'user','id'=>'u2'],closing($p,
 reject(fn()=>$openSlot(3,999999),409);
 $p->exec("UPDATE cashier_shifts SET opening_cash=425000, closing_cash=875000 WHERE id='$secondId'");
 $cycle = takeaway_shift_info($p, $secondId)['cycle_id'];
-check(takeaway_opening_minimum($p, 'cart', $cycle, 3, 500000) === 500000.0, 'Cà Go tops up to 500k');
+check(takeaway_opening_minimum($p, 'cart', $cycle, 3, 500000) === 875000.0, 'Cà Go carries the full closing count above 500k');
 check(takeaway_opening_minimum($p, 'cart', $cycle, 3, 0) === 425000.0, 'No fixed reserve keeps the previous float');
 $p->exec("UPDATE cashier_shifts SET opening_cash=925000, closing_cash=1375000 WHERE id='$secondId'");
-check(!$openSlot(3,1000000)['alreadyOpen'], 'Only the reserve carries over after payout');
-echo "PASS opening checks for six stores, reserve limits and unrelated stores\n";
+reject(fn()=>$openSlot(3,1000000),409);
+$setName->execute(['Lóc Cóc']);
+check(!stores_map($store + ['name'=>'Lóc Cóc'])['keepsClosingCash'], 'Lóc Cóc keeps its original policy');
+$third = $openSlot(3,925000);
+$thirdId = $third['item']['id'];
+takeaway_shift_close($p,'cart',$thirdId,['role'=>'user','id'=>'u3'],closing($p,$thirdId,1100000),'2026-11-13 16:00:00');
+
+foreach (['Disco 1','Disco 2','Bậu','Cà Go','La Cà'] as $index=>$name) {
+    $setName->execute([$name]);
+    check(stores_map($store + ['name'=>$name])['keepsClosingCash'], "Missing POS warning for $name");
+    $date = '2026-11-'.(14 + $index);
+    $open = fn(int $n, int $cash) => takeaway_shift_open($p,'cart','u'.$n,'Cashier',
+        ['openingCash'=>$cash,'deviceId'=>'test'],sprintf('%s %02d:00:00', $date, $n*4+2));
+    $close = fn(int $n, string $id, int $cash) => takeaway_shift_close($p,'cart',$id,
+        ['role'=>'user','id'=>'u'.$n],closing($p,$id,$cash),sprintf('%s %02d:00:00', $date, $n*4+5));
+
+    $first = $open(1,880000);
+    check(!$first['alreadyOpen'], "$name allows lower cash on a new day");
+    $close(1, $first['item']['id'], 880000);
+    reject(fn()=>$open(2,800000),409);
+    $second = $open(2,880000);
+    $close(2, $second['item']['id'], 1200000);
+    reject(fn()=>$open(3,1199999),409);
+    $third = $open(3,1200000);
+    $close(3, $third['item']['id'], 1200000);
+}
+echo "PASS opening checks for five full-count stores, new day and unrelated stores\n";

@@ -32,6 +32,7 @@ function stores_ensure_schema(PDO $pdo): void
 
 function stores_map(array $row): array
 {
+    $reserve = opening_cash_reserve($row['id'], $row['name']);
     // Legacy rows inherited show_in_switcher=1 even when already deleted.
     $visible = $row['deleted_at'] !== null
         ? (bool)($row['show_deleted_in_switcher'] ?? false)
@@ -39,7 +40,8 @@ function stores_map(array $row): array
     return ['shiftReportProducts'=>json_decode($row['shift_report_products_json'] ?? '[]', true) ?: [], 'showInSwitcher'=>$visible, 'showInRevenue'=>(bool)($row['show_in_revenue']??false), 'id'=>(string)$row['id'], 'name'=>(string)$row['name'], 'address'=>(string)$row['address'],
         'takeawayShiftEnabled'=>(bool)($row['takeaway_shift_enabled']??false), 'takeawayShiftCount'=>(int)($row['takeaway_shift_count']??1), 'takeawayFinalShift'=>(int)($row['takeaway_final_shift']??1),
         'discoGiftsEnabled'=>disco_gifts_store($row) && (bool)($row['disco_gifts_enabled'] ?? true),
-        'checksOpeningCash'=>opening_cash_reserve($row['id'], $row['name']) !== null,
+        'checksOpeningCash'=>$reserve !== null,
+        'keepsClosingCash'=>$reserve > 0,
         'takeawayPrintingEnabled'=>(bool)$row['takeaway_printing_enabled'], 'isTakeAway'=>(bool)$row['is_take_away'], 'isActive'=>(bool)$row['is_active'], 'deletedAt'=>$row['deleted_at']];
 }
 

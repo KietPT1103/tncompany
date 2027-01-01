@@ -56,9 +56,33 @@ check(shift_tracks_till('cart',' CÀ GO ') && shift_tracks_till('cart','Quầy C
 $p->exec("UPDATE stores SET name='Bậu' WHERE id='cart'");
 $last=takeaway_shift_close($p,'cart',$id4,['role'=>'user','id'=>'u4'],closing($p,$id4,100),'2026-11-13 01:20:00');
 $p->exec("UPDATE stores SET name='Xe' WHERE id='cart'");
-check($last['report']['cycle']['tillEntries'][0] === ['number'=>1, 'openingCash'=>100.0, 'actualHandover'=>200.0], 'Final snapshot includes prior till sessions');
+check($last['report']['cycle']['dailyOpeningCash'] === 100.0 && $last['report']['cycle']['dailyReserve'] === 1000000, 'Bậu final snapshot includes first opening and reserve');
 check($last['report']['cycle']['totalSales']===500.0 && count($last['report']['cycle']['shifts'])===4, 'Final report includes all configured slots');
 check($last['report']['businessDate']==='2026-11-12', 'Final report retains first-slot business date');
+$p->exec('SAVEPOINT disco_day');
+$p->exec("DELETE FROM bills WHERE store_id='cart'");
+$update = $p->prepare('UPDATE cashier_shifts SET opening_cash=?, closing_cash=? WHERE id=?');
+$bill = $p->prepare("INSERT INTO bills VALUES(?,'cart',?,?,'completed','cash','2026-11-12 10:00:00')");
+$expense = $p->prepare("INSERT INTO cash_vouchers VALUES(?,'cart',?,?,'expense',1,NULL,'2026-11-12 10:00:00',NULL)");
+foreach ([[$id1,1000000,1070000,70000,0],[$id2,1000000,795000,435000,660000],
+          [$third['item']['id'],795000,885000,195000,105000],[$id4,885000,885000,0,0]] as [$id,$start,$end,$cash,$cost]) {
+    $update->execute([$start,$end,$id]);
+    if ($cash) $bill->execute([$id,$id,$cash]);
+    if ($cost) $expense->execute([$id,$id,$cost]);
+}
+$binding = ['shift_count'=>4,'cycle_id'=>$info1['cycle_id'],'store_id'=>'cart'];
+foreach (['Disco 1'=>1000000, 'Disco 2'=>1000000, 'Bậu'=>1000000, 'Cà Go'=>500000, 'La Cà'=>300000] as $name=>$opening) {
+    $update->execute([$opening,$opening+70000,$id1]);
+    $day = takeaway_cycle_totals($p,$binding,$name);
+    check($day['expectedHandover'] === -65000.0 && $day['difference'] === 20000.0 && $day['actualHandover'] === -45000.0, "$name nets negative shifts and counted surplus");
+    check(!isset($day['tillEntries']) && $day['dailyReserve'] + $day['actualHandover'] === $opening-45000.0, "$name uses its own float once");
+}
+$update->execute([250000,320000,$id1]);
+$laCa = takeaway_cycle_totals($p,$binding,'La Cà');
+check($laCa['dailyReserve'] === 300000 && $laCa['actualHandover'] === -95000.0, 'La Cà uses 300k even on a short opening');
+check(takeaway_cycle_totals($p,$binding,'Lóc Cóc')['actualHandover'] === 160000.0, 'Other stores retain positive-only slip totals');
+$p->exec('ROLLBACK TO disco_day');
+$p->exec('RELEASE disco_day');
 $p->exec("UPDATE bills SET total=9999 WHERE id='before'");
 check((float)takeaway_shift_report($p,'cart',$id4,['role'=>'user','id'=>'u4'])['cycle']['totalSales']===500.0, 'Reprint preserves closing snapshot despite later corrections');
 reject(fn()=>takeaway_shift_report($p,'other',$id4,['role'=>'admin','id'=>'a']),404);

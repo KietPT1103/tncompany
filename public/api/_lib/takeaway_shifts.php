@@ -64,6 +64,7 @@ function takeaway_shift_lock_store(PDO $pdo,string $storeId): array
 }
 function takeaway_opening_minimum(PDO $pdo, string $storeId, string $cycleId, int $number, int $reserve): ?float
 {
+    if ($number <= 1) return null;
     $sql = "SELECT s.* FROM cashier_shifts s JOIN takeaway_shift_sessions t ON t.shift_id=s.id AND t.store_id=s.store_id
             WHERE s.store_id=? AND t.cycle_id=? AND t.shift_number=? AND s.status='closed'
             ORDER BY s.closed_at DESC, s.id DESC LIMIT 1";
@@ -78,6 +79,10 @@ function takeaway_opening_minimum(PDO $pdo, string $storeId, string $cycleId, in
     $out = cash_transfers_outgoing($pdo, $storeId, $previous['id']);
     $balance = max($expected, (float)$previous['closing_cash']) - $out;
     $float = max($reserve, (float)$previous['opening_cash']);
+    // Keep the counted balance above the reserve only within the same day.
+    if ($reserve > 0 && in_array($number, [2, 3], true)) {
+        $float = max($float, (float)$previous['closing_cash'] - $out);
+    }
     return max(0.0, min($float, $balance));
 }
 
@@ -177,9 +182,11 @@ function shift_tracks_till(string $storeId, string $name): bool
     return opening_cash_reserve($storeId, $name) > 0;
 }
 
-function takeaway_cycle_totals(PDO $pdo,array $binding, bool $withTill = false): array
+function takeaway_cycle_totals(PDO $pdo, array $binding, string $storeName): array
 {
-    $entries = [];
+    $reserve = opening_cash_reserve($binding['store_id'], $storeName);
+    $netDay = $reserve > 0;
+    $first = null;
     $slots=[];
     for ($shiftNumber = 1; $shiftNumber <= $binding['shift_count']; $shiftNumber++) {
         $slots[$shiftNumber] = [
@@ -199,18 +206,30 @@ function takeaway_cycle_totals(PDO $pdo,array $binding, bool $withTill = false):
         $slots[$n]['worked']=true;
         foreach (['totalSales','cashSales','transferSales','incomeVouchers','expenseVouchers'] as $key) $slots[$n][$key]+=$summary[$key];
         $out=cash_transfers_outgoing($pdo,$binding['store_id'],$row['id']);
-        $slots[$n]['expectedHandover']+=max(0.0,$summary['cashSales']+$summary['incomeVouchers']-$summary['expenseVouchers']-$out);
+        $expected = $summary['cashSales'] + $summary['incomeVouchers'] - $summary['expenseVouchers'] - $out;
         $opening = (float)$current['opening_cash'];
-        $actual = max(0.0, (float)$current['closing_cash'] - $opening - $out);
+        $actual = (float)$current['closing_cash'] - $opening - $out;
+        if ($netDay) {
+            if ($first === null || $row['opened_at'] < $first['opened_at']) $first = $row;
+        } else {
+            $expected = max(0.0, $expected);
+            $actual = max(0.0, $actual);
+        }
+        $slots[$n]['expectedHandover'] += $expected;
         $slots[$n]['actualHandover'] += $actual;
-        if ($withTill) $entries[] = ['number'=>$n, 'openingCash'=>$opening, 'actualHandover'=>$actual];
     }
     $result=['shifts'=>array_values($slots)];
-    if ($withTill) {
-        usort($entries, static fn($a, $b) => $a['number'] <=> $b['number']);
-        $result['tillEntries'] = $entries;
+    if ($netDay && $first !== null) {
+        // Apply the opening float once. Later openings already reflect earlier deficits.
+        $result['dailyOpeningCash'] = (float)$first['opening_cash'];
+        $result['dailyReserve'] = $reserve;
     }
     foreach (['totalSales','cashSales','transferSales','incomeVouchers','expenseVouchers','expectedHandover','actualHandover'] as $key) $result[$key]=array_sum(array_column($slots,$key));
+    if (isset($result['dailyReserve'])) {
+        $offset = $result['dailyOpeningCash'] - $result['dailyReserve'];
+        $result['expectedHandover'] += $offset;
+        $result['actualHandover'] += $offset;
+    }
     $result['difference']=$result['actualHandover']-$result['expectedHandover'];
     return $result;
 }
@@ -265,7 +284,7 @@ function takeaway_shift_close(PDO $pdo,string $storeId,string $shiftId,array $us
             'cashierName' => $row['cashier_name'],
             'note' => trim((string)($input['closeNote'] ?? '')),
             'summary' => takeaway_shift_summary($row),
-            'cycle' => $binding['is_final'] ? takeaway_cycle_totals($pdo,$binding,$withTill) : null,
+            'cycle' => $binding['is_final'] ? takeaway_cycle_totals($pdo,$binding,$config['name']) : null,
             'dailyProducts' => shift_report_products($pdo,$storeId,substr($row['opened_at'],0,10),$now),
         ];
         if ($withTill) $report['transferOut'] = cash_transfers_outgoing($pdo, $storeId, $shiftId);

@@ -1,15 +1,34 @@
 export const STANDARD_TILL_RESERVE = 1_000_000;
+
+export function nextOpeningLabel(businessDate: string) {
+  const next = new Date(`${businessDate}T00:00:00Z`);
+  if (Number.isNaN(next.getTime())) return 'Tiền mở ca 1';
+  next.setUTCDate(next.getUTCDate() + 1);
+  return `Tiền mở ca 1 (${next.toISOString().slice(0, 10).split('-').reverse().join('/')})`;
+}
+
+export function dailyReserveBalance(id: string, name: string | undefined, shifts: {
+  openedAt?: { seconds: number } | null; openingCash?: number | null;
+}[], netCash: number) {
+  const reserve = getTillReserve(id, name);
+  if (!shifts.length || reserve === undefined) return;
+  const first = shifts.reduce((a, b) => (a.openedAt?.seconds ?? Infinity) <= (b.openedAt?.seconds ?? Infinity) ? a : b);
+  const opening = Number(first.openingCash ?? 0);
+  const balance = opening + netCash;
+  return { opening, handover: balance - reserve, carry: Math.min(balance, reserve) };
+}
 export const isDiscoTill = (id: string, name = '') =>
   [id, name].some(value => /^(?:quầy\s+)?disco[ _-]*[12]$/i.test(value.trim()));
 export const isBauStore = (name?: string) => name?.trim().normalize().toLowerCase() === 'bậu';
-export const shouldNetDailyShifts = (id: string, name?: string) => isBauStore(name) || isDiscoTill(id, name);
 const isCaGoStore = (name = '') => /^(?:quầy\s+)?c[aà]\s*go$/i.test(name.trim().normalize());
 export function getTillReserve(id: string, name?: string): number | undefined {
   if (isBauStore(name) || isDiscoTill(id, name)) return STANDARD_TILL_RESERVE;
   if (isCaGoStore(name)) return 500_000;
+  if (/^(?:quầy\s+)?la\s*c[aà]$/i.test(name?.trim().normalize() ?? '')) return 300_000;
 }
 
 export const tracksTillReserve = (id: string, name?: string) => getTillReserve(id, name) !== undefined;
+export const shouldNetDailyShifts = tracksTillReserve;
 
 export type TillEntry = { number: number | null; openingCash: number; actualHandover: number };
 

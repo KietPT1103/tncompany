@@ -39,6 +39,30 @@ assert.equal(voucherCalls, 1);
 console.log('PASS vouchers follow shifts and nonnegative per-shift handover');
 
 const till = await load('src/features/stores/tillReserve.ts');
+const discoShifts = [[1000000,1070000],[1000000,795000],[795000,885000]].map(([openingCash,closingCash],i) =>
+  ({id:String(i),openedAt:{seconds:i+1},openingCash,closingCash,status:'closed'})).reverse();
+const net = service.getDailyAdjustedHandover(discoShifts, [], [], true, true);
+assert.deepEqual(till.dailyReserveBalance('cart','Disco 2',discoShifts,net),{opening:1000000,handover:-45000,carry:955000});
+assert.equal(till.dailyReserveBalance('cart','Disco 2',[{openingCash:937000}],420000).handover,357000);
+assert.equal(till.dailyReserveBalance('cart','Lóc Cóc',discoShifts,net),undefined);
+const { takeawayShiftReportHtml } = await load('src/features/stores/takeawayShiftReport.ts');
+assert.deepEqual(till.dailyReserveBalance('cart','La Cà',[{openingCash:250000}],70000),{opening:250000,handover:20000,carry:300000});
+assert.equal(till.getTillReserve('cart','La Cà 2'),undefined);
+for (const [storeName, reserve] of Object.entries({'Disco 1':1000000,'Disco 2':1000000,'Bậu':1000000,'Cà Go':500000,'La Cà':300000})) {
+  const balance = till.dailyReserveBalance('cart',storeName,[{openingCash:reserve}],net);
+  assert.deepEqual(balance,{opening:reserve,handover:-45000,carry:reserve-45000});
+  const slip = takeawayShiftReportHtml({
+    storeId:'cart',storeName,businessDate:'2026-12-30',shiftId:'last',shiftNumber:3,isFinalShift:true,
+    cashierName:'Test',openedAt:'17:59',closedAt:'22:39',openingCash:795000,closingCash:885000,
+    summary:{totalSales:478000,cashSales:195000,transferSales:283000,incomeVouchers:0,expenseVouchers:105000,expectedClosingCash:885000},
+    cycle:{shifts:[],totalSales:1558000,cashSales:700000,transferSales:858000,incomeVouchers:0,expenseVouchers:765000,
+      dailyOpeningCash:reserve,dailyReserve:reserve,expectedHandover:-65000,difference:20000,actualHandover:-45000}
+  });
+  assert.match(slip,/Bàn giao thực tế<\/td><td>-45\.000 đ/);
+  assert.ok(slip.includes(`Tiền mở ca 1 (31/12/2026)</td><td>${balance.carry.toLocaleString('vi-VN')} đ`),storeName);
+}
+assert.equal(till.nextOpeningLabel('2026-12-31'), 'Tiền mở ca 1 (01/01/2027)');
+assert.equal(till.nextOpeningLabel('2028-02-28'), 'Tiền mở ca 1 (29/02/2028)');
 const daily = await load('src/services/dailyReportService.ts');
 {
   // Reproduce the 22/12 totals with a short shift and two till top-ups.
@@ -59,7 +83,7 @@ const daily = await load('src/services/dailyReportService.ts');
     const reserve = till.getTillReserve('cart', name);
     assert.equal(daily.getDailyTillSummary(shifts, bills, vouchers, gross, reserve).amount, 51000, name);
   }
-  for (const name of ['Bậu 2', 'Cà Go', 'La Cà', 'Xôi xéo', 'Lóc Cóc', 'Disco 20', undefined]) {
+  for (const name of ['Bậu 2', 'Xôi xéo', 'Lóc Cóc', 'Disco 20', undefined]) {
     const net = till.shouldNetDailyShifts('cart', name);
     assert.equal(service.getDailyAdjustedHandover(shifts, bills, vouchers, true, net), 458000, name);
     assert.equal(service.getDailyAdjustedHandover([shifts[1]], [], [], false, net), 0, name);
