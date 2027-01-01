@@ -19,7 +19,7 @@ const bills = [
 ];
 let keepLegacy = false;
 globalThis.overviewRequest = async (resource, options, params) => {
-  if (resource === 'shifts') return { items: params.shiftType === 'shift_2' ? [
+  if (resource === 'shifts') return { items: params.shiftType === 'all' ? [
     { id: 'night', businessDate: '2026-11-30' },
     { id: 'previous', openedAt: timestamp('2026-11-29T20:00:00+07:00') },
   ] : [] };
@@ -44,7 +44,7 @@ assert.equal(service.buildOverviewSnapshot(legacy.bills, currentStart, options.e
 const manyBills = Array.from({ length: 2001 }, (_, index) => ({ ...bills[1], id: `bill-${index}`, total: 1000 }));
 const offsets = [];
 globalThis.overviewRequest = async (resource, options, params) => {
-  if (resource === 'shifts') return { items: params.shiftType === 'shift_2' ? [{ id: 'night', businessDate: '2026-11-30' }] : [] };
+  if (resource === 'shifts') return { items: params.shiftType === 'all' ? [{ id: 'night', businessDate: '2026-11-30' }] : [] };
   if (resource !== 'bills' || !params.shiftIds) return { items: [] };
   offsets.push(params.offset);
   return { items: manyBills.slice(params.offset, params.offset + params.limit) };
@@ -63,7 +63,7 @@ const shifts = Array.from({ length: 180 }, (_, i) => ({
 let calls = 0;
 globalThis.overviewRequest = async (resource, _, params) => {
   calls++;
-  if (resource === 'shifts') return { items: shifts.filter(s => s.shiftType === params.shiftType) };
+  if (resource === 'shifts') return { items: params.shiftType === 'all' ? shifts : [] };
   if (!params.shiftIds) {
     assert.equal(params.unassignedOnly, 1);
     return { items: [] };
@@ -79,5 +79,5 @@ assert.equal(month.bills.length, 180);
 const rows = service.buildReportShiftRows({ ...month, shifts: month.shifts.filter(s => s.businessDate >= '2026-11-01') });
 assert.equal(rows.length, 90);
 assert.ok(rows.every(row => row.summary.totalSales === 100 && row.summary.incomeVouchers === 20));
-assert.equal(calls, 14);
-console.log('PASS 30 days + comparison: 14 POS requests including shift summaries');
+assert.equal(calls, 11);
+console.log('PASS 30 days + comparison: 11 POS requests including shift summaries');

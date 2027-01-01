@@ -148,16 +148,17 @@ export default function OverviewPage() {
   };
 
   useEffect(() => {
+    setLastUpdatedAt(null);
     setBakeryProductCodes(null);
-  }, [storeId]);
+  }, [storeId, ranges]);
 
   const loadOverview = useCallback(async () => {
-      const [report, products, categories] = await Promise.all([
-        loadOverviewReportData({
-          storeId,
-          startDate: ranges.previousStartDate,
-          endDate: ranges.endDate,
-        }),
+      const report = await loadOverviewReportData({
+        storeId,
+        startDate: ranges.previousStartDate,
+        endDate: ranges.endDate,
+      });
+      const [products, categories] = await Promise.all([
         getAllProducts(storeId).catch(() => [] as Product[]),
         getCategories(storeId).catch(() => [] as Category[]),
       ]);
@@ -215,8 +216,9 @@ export default function OverviewPage() {
         setLoading(false);
         setError('');
       },
-      onError: () => {
-        setError('Không thể tải dữ liệu tổng quan. Hãy kiểm tra kết nối và thử lại.');
+      onError: (reason) => {
+        console.error("Overview report", reason);
+        setError('Không thể cập nhật báo cáo tổng quan. Vui lòng thử lại.');
         setLoading(false);
       },
       fallbackMs: 30_000,
@@ -244,21 +246,18 @@ export default function OverviewPage() {
 
     setWeeklyQuantityLoading(true);
     setWeeklyQuantityError("");
-    return subscribeRealtimeResource({
-      storeId,
-      events: ["bill-created", "bill-updated", "bill-deleted", "shifts-updated"],
-      loader: loadWeeklyQuantity,
-      onChange: (rows) => {
-        setWeeklyQuantity(rows);
-        setWeeklyQuantityLoading(false);
-        setWeeklyQuantityError("");
-      },
-      onError: (reason) => {
-        setWeeklyQuantityLoading(false);
-        setWeeklyQuantityError(reason.message || "Không thể tải số lượng theo tuần.");
-      },
-      fallbackMs: 30_000,
+    // Each successful overview refresh supplies fresh product sets and triggers this effect.
+    let active = true;
+    void loadWeeklyQuantity().then((rows) => {
+      if (!active) return;
+      setWeeklyQuantity(rows);
+      setWeeklyQuantityLoading(false);
+    }, () => {
+      if (!active) return;
+      setWeeklyQuantityLoading(false);
+      setWeeklyQuantityError("Không thể tải số lượng theo tuần.");
     });
+    return () => { active = false; };
   }, [bakeryProductCodes, cupProductCodes, loadWeeklyQuantity, storeId]);
 
   const revenueChange = calculatePercentageChange(
@@ -345,20 +344,20 @@ export default function OverviewPage() {
               ? "Đang cập nhật dữ liệu"
               : lastUpdatedAt
               ? `Cập nhật lúc ${lastUpdatedAt.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`
-              : "Đang đồng bộ dữ liệu"}
+              : "Chưa có dữ liệu cập nhật"}
           </span>
         </div>
 
         {error ? (
           <div className="flex flex-col gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-800 sm:flex-row sm:items-center sm:justify-between" role="alert">
-            <span>{error}</span>
+            <span>{error}{lastUpdatedAt && " Đang hiển thị dữ liệu lần cập nhật trước."}</span>
             <button type="button" onClick={() => setOverviewReload(value => value + 1)} className="self-start font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 sm:self-auto">
               Thử lại
             </button>
           </div>
         ) : null}
 
-        {loading && !lastUpdatedAt ? (
+        {!lastUpdatedAt && error ? null : !lastUpdatedAt ? (
           <OverviewSkeleton />
         ) : (
           <>

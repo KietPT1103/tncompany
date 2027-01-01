@@ -36,6 +36,10 @@ export async function loadDailyReportData(options: {
   const shifts = (await Promise.all(types.map(type =>
     getShiftsForReport({ storeId, startDate, endDate, shiftType: type })
   ))).flat();
+  return loadReportForShifts(storeId, shifts);
+}
+
+export async function loadReportForShifts(storeId: string, shifts: CashierShift[]) {
   const shiftIds = shifts.map(shift => shift.id);
   // Bound encoded UUID lists for multi-month GET requests.
   const shiftBills: Bill[] = [];

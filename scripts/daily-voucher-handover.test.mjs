@@ -26,7 +26,7 @@ const startDate = new Date('2026-11-30T00:00:00+07:00');
 const endDate = new Date('2026-11-30T23:59:59+07:00');
 let voucherCalls = 0;
 globalThis.dailyRequest = async (resource, options, params) => {
-  if (resource === 'shifts') return {items: params.shiftType === 'shift_1' ? [{id: 'overnight', openingCash: 0}] : []};
+  if (resource === 'shifts') return {items: params.shiftType === 'all' ? [{id: 'overnight', openingCash: 0, shiftType: 'shift_1'}] : []};
   if (resource === 'vouchers') {
     voucherCalls++;
     assert.equal(params.startDate, undefined);

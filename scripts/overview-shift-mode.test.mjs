@@ -13,20 +13,27 @@ const bundled = await build({
 const service = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'));
 let requested = [];
 globalThis.overviewRequest = async (resource, options, params) => {
-  assert.equal(resource, 'shifts');
+  if (resource !== 'shifts') return { items: [] };
   requested.push(params.shiftType);
-  return { items: [] };
+  return { items: [{ id: 'regular', shiftType: 'shift_1' }, { id: 'solo', shiftType: 'single' }] };
 };
 const range = { storeId: 'cafe', startDate: new Date('2026-11-13T00:00:00+07:00'), endDate: new Date('2026-11-13T23:59:59+07:00') };
-await service.loadOverviewShiftRevenue(range);
-assert.deepEqual(requested, ['shift_1', 'shift_2', 'shift_3'], 'Cafe overview retains its three-shift scope');
+const cafe = await service.loadOverviewShiftRevenue(range);
+assert.deepEqual(cafe.map(row => row.shift.id), ['regular']);
+const cart = await service.loadOverviewShiftRevenue({ ...range, storeId: 'cart', includeSingleShifts: true });
+assert.deepEqual(cart.map(row => row.shift.id).sort(), ['regular', 'solo']);
+assert.deepEqual(requested, ['all', 'all']);
 requested = [];
-await service.loadOverviewShiftRevenue({ ...range, storeId: 'cart', includeSingleShifts: true });
-assert.deepEqual(requested, ['shift_1', 'shift_2', 'shift_3', 'single']);
-console.log('PASS overview shift scope for cafe and configured takeaway');
+globalThis.overviewRequest = async (_, options, params) => {
+  requested.push(params.shiftType);
+  return params.shiftType === 'all' ? { item: null } : { items: [] };
+};
+await service.loadOverviewShifts(range);
+assert.deepEqual(requested, ['all', 'shift_1', 'shift_2', 'shift_3', 'single']);
+console.log('PASS overview shift scope and compatibility with older POS servers');
 
 globalThis.overviewRequest = async (resource, options, params) => {
-  if (resource === 'shifts') return { items: params.shiftType === 'shift_2' ? [{
+  if (resource === 'shifts') return { items: params.shiftType === 'all' ? [{
     id: 'overnight', shiftType: 'shift_2', businessDate: '2026-11-12',
     openedAt: { seconds: new Date('2026-11-13T00:10:00+07:00').getTime() / 1000 },
   }] : [] };

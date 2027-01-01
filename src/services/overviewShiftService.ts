@@ -1,3 +1,4 @@
+import { posRequest } from "@/services/posApi";
 import type { Bill } from "@/services/billService";
 import { getAllBills } from "@/services/billService";
 import type { CashVoucher } from "@/services/cashVoucherService";
@@ -60,6 +61,23 @@ export function buildOverviewShiftRevenueRows(
     }));
 }
 
+export async function loadOverviewShifts({ storeId, startDate, endDate }: {
+  storeId: string; startDate: Date; endDate: Date;
+}) {
+  const range = { storeId, startDate, endDate };
+  const response = await posRequest<{ items?: CashierShift[]; item?: CashierShift | null }>(
+    "shifts", {}, { ...range, shiftType: "all" },
+  );
+  if (Array.isArray(response.items)) return response.items;
+  // Older POS servers interpret unknown shift types as an open-shift lookup.
+  if (!("item" in response)) throw new Error("Invalid shift report response");
+  const shifts: CashierShift[] = [];
+  for (const shiftType of [...OVERVIEW_SHIFT_TYPES, "single" as const]) {
+    shifts.push(...await getShiftsForReport({ ...range, shiftType }));
+  }
+  return shifts;
+}
+
 export async function loadOverviewShiftRevenue(options: {
   storeId: string;
   startDate: Date;
@@ -67,15 +85,8 @@ export async function loadOverviewShiftRevenue(options: {
   cupProductCodes?: OverviewCupProductCodes;
   includeSingleShifts?: boolean;
 }) {
-  const shiftTypes: ShiftType[] = options.includeSingleShifts
-    ? [...OVERVIEW_SHIFT_TYPES, 'single']
-    : OVERVIEW_SHIFT_TYPES;
-  const shiftGroups = await Promise.all(
-    shiftTypes.map((shiftType) =>
-      getShiftsForReport({ ...options, shiftType }),
-    ),
-  );
-  const shifts = shiftGroups.flat();
+  const shifts = (await loadOverviewShifts(options))
+    .filter(shift => options.includeSingleShifts || shift.shiftType !== "single");
   const bills: Bill[] = [];
   const vouchers: CashVoucher[] = [];
   for (let i = 0; i < shifts.length; i += 50) {
@@ -114,12 +125,7 @@ export async function loadOverviewWeeklyQuantity(options: {
   cupProductCodes?: OverviewCupProductCodes;
   bakeryProductCodes?: ReadonlySet<string>;
 }): Promise<OverviewWeeklyQuantityRow[]> {
-  const shiftGroups = await Promise.all(
-    OVERVIEW_SHIFT_TYPES.map((shiftType) =>
-      getShiftsForReport({ ...options, shiftType }),
-    ),
-  );
-  const shifts = shiftGroups.flat();
+  const shifts = (await loadOverviewShifts(options)).filter(shift => shift.shiftType !== "single");
   const bills = shifts.length ? await getAllBills({
     storeId: options.storeId,
     shiftIds: shifts.map(s => s.id),

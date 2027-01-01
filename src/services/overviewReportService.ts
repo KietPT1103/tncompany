@@ -1,11 +1,13 @@
 import { getAllBills } from './billService';
 import { getAllCashVouchers } from './cashVoucherService';
-import { loadDailyReportData } from './dailyReportService';
+import { loadReportForShifts } from './dailyReportService';
+import { loadOverviewShifts } from './overviewShiftService';
 
 /** Fetch entire business-day shifts, retaining calendar fallback only for legacy unassigned rows. */
 export async function loadOverviewReportData(options: { storeId: string; startDate: Date; endDate: Date }) {
-  const [shiftData, calendarBills, calendarVouchers] = await Promise.all([
-    loadDailyReportData({ ...options, shiftType: 'all' }),
+  const shifts = await loadOverviewShifts(options);
+  const shiftData = await loadReportForShifts(options.storeId, shifts);
+  const [calendarBills, calendarVouchers] = await Promise.all([
     getAllBills({ ...options, unassignedOnly: true, includeCancelled: true }),
     getAllCashVouchers({ ...options, unassignedOnly: true }),
   ]);
