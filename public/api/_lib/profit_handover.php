@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/vietnam_time.php';
 require_once __DIR__.'/revenue_cashflow.php';
 
 function profit_source_handover(PDO $pdo,string $store,array $dates): array
@@ -10,7 +11,9 @@ function profit_source_handover(PDO $pdo,string $store,array $dates): array
     $query=$pdo->prepare('SELECT * FROM cashier_shifts WHERE store_id=:store AND opened_at>=:start AND opened_at<:end');
     $query->execute($params);$shifts=$query->fetchAll(PDO::FETCH_ASSOC);
     $query=$pdo->prepare('SELECT shift_id,total,status,payment_method,created_at FROM bills WHERE store_id=:store AND created_at>=:start AND created_at<:end');
-    $query->execute($params);$bills=$query->fetchAll(PDO::FETCH_ASSOC);
+    $query->execute(['store'=>$store,'start'=>vn_to_utc($params['start']),'end'=>vn_to_utc($params['end'])]);
+    $bills=$query->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($bills as $index=>$bill) $bills[$index]['created_at']=vn_from_utc($bill['created_at']);
     $ids=array_column($shifts,'id');
     $query=$pdo->prepare('SELECT * FROM cash_vouchers WHERE (store_id=? AND happened_at>=? AND happened_at<?)'.($ids?' OR source_shift_id IN ('.implode(',',array_fill(0,count($ids),'?')).')':''));
     $query->execute([$store,$params['start'],$params['end'],...$ids]);$vouchers=$query->fetchAll(PDO::FETCH_ASSOC);

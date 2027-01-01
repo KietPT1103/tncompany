@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/vietnam_time.php';
 require_once __DIR__ . '/profit_sources.php';
 require_once __DIR__ . '/profit_handover.php';
 require_once __DIR__ . '/office_payroll.php';
@@ -33,22 +34,25 @@ function profit_period_sources(PDO $pdo, string $storeId, string $start, string 
     foreach (profit_source_handover($pdo,$storeId,array_keys($days)) as $date=>$handover) $days[$date]['handover']=$handover;
     $costs = profit_source_costs($pdo, $storeId);
     $params = ['store'=>$storeId,'start'=>$start.' 00:00:00','end'=>(new DateTimeImmutable($end))->modify('+1 day')->format('Y-m-d').' 00:00:00'];
+    $billDay = vn_sql_day($pdo, 'b.created_at');
+    $billParams = $params;
+    [$billParams['start'], $billParams['end']] = vn_utc_range($start, $end);
     $filter = "b.store_id=:store AND b.status='completed' AND b.created_at>=:start AND b.created_at<:end";
-    $stmt = $pdo->prepare("SELECT DATE(b.created_at) AS day, SUM(b.total) AS revenue,
+    $stmt = $pdo->prepare("SELECT $billDay AS day, SUM(b.total) AS revenue,
         SUM(CASE WHEN b.payment_method='transfer' THEN b.total ELSE 0 END) AS transfer_revenue,
-        COUNT(*) AS bill_count FROM bills b WHERE $filter GROUP BY DATE(b.created_at)");
-    $stmt->execute($params);
+        COUNT(*) AS bill_count FROM bills b WHERE $filter GROUP BY $billDay");
+    $stmt->execute($billParams);
     foreach ($stmt->fetchAll() as $row) {
         $days[$row['day']]['revenue'] = daily_profit_money((float)$row['revenue'], 'doanh thu');
         $days[$row['day']]['transferRevenue'] = daily_profit_money((float)$row['transfer_revenue'], 'doanh thu chuyển khoản');
         $days[$row['day']]['billCount'] = (int)$row['bill_count'];
     }
-    $stmt = $pdo->prepare("SELECT DATE(b.created_at) AS day, b.id AS bill_id, b.total AS bill_total, i.menu_id, i.name,
+    $stmt = $pdo->prepare("SELECT $billDay AS day, b.id AS bill_id, b.total AS bill_total, i.menu_id, i.name,
         SUM(i.quantity) AS quantity, SUM(i.line_total) AS item_total,
         SUM(CASE WHEN i.line_total IS NULL OR i.line_total<0 THEN 1 ELSE 0 END) AS invalid_prices
         FROM bill_items i JOIN bills b ON b.id=i.bill_id
-        WHERE $filter GROUP BY DATE(b.created_at), b.id, b.total, i.menu_id, i.name ORDER BY i.name");
-    $stmt->execute($params);
+        WHERE $filter GROUP BY $billDay, b.id, b.total, i.menu_id, i.name ORDER BY i.name");
+    $stmt->execute($billParams);
     $saleRows = $stmt->fetchAll();
     $billAmounts = [];
     foreach ($saleRows as $row) {

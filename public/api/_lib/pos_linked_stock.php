@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/vietnam_time.php';
 function pos_linked_stock_ensure(): void {
  db()->exec('CREATE TABLE IF NOT EXISTS inventory_pos_links (
  id VARCHAR(64) PRIMARY KEY,store_id VARCHAR(32) NOT NULL,stock_key CHAR(64) NOT NULL,
@@ -37,7 +38,9 @@ function pos_linked_stock_balance(array $link,string $date): array {
  FROM bill_items i JOIN bills b ON b.id=i.bill_id
  WHERE b.store_id=:store AND b.status="completed" AND i.menu_id=:pos
  AND b.created_at>=:linked AND b.created_at < :end');
- $q->execute(['day'=>$date.' 00:00:00','today'=>$date.' 00:00:00','store'=>$link['store_id'],'pos'=>$link['pos_code'],'linked'=>$link['sales_start_at']??$link['created_at'],'end'=>$end.' 00:00:00']);$out=$q->fetch();
+ [$startUtc,$endUtc]=vn_utc_range($date,$date);
+ $linkedUtc=isset($link['sales_start_at']) ? vn_to_utc($link['sales_start_at']) : $link['created_at'];
+ $q->execute(['day'=>$startUtc,'today'=>$startUtc,'store'=>$link['store_id'],'pos'=>$link['pos_code'],'linked'=>$linkedUtc,'end'=>$endUtc]);$out=$q->fetch();
  }
  $adjustment=pos_equipment_adjustments($link,$date);
  return ['posCode'=>$link['pos_code'],'opening'=>round((float)$in['before_day']-(float)$out['before_day']+$adjustment['before_day'],3),'received'=>(float)$in['received'],'sold'=>(float)$out['sold'],'quantity'=>round((float)$in['total']-(float)$out['total']+$adjustment['total'],3),'adjusted'=>$adjustment['total']-$adjustment['before_day'],'linkedAt'=>$link['created_at'],'salesStartAt'=>$link['sales_start_at']??$link['created_at']];

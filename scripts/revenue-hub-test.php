@@ -77,3 +77,15 @@ check(($historical['legacy-ticket'] ?? 0) === 4.0, 'Ticket snapshot survives mis
 check(($historical['legacy-horse'] ?? 0) === 2.0, 'Horse riding ticket snapshots are included');
 check(!isset($historical['drink']), 'Unrelated Farm drinks remain excluded');
 echo "PASS historical Farm tickets\n";
+
+// Midnight in Vietnam falls at 17:00 UTC on the preceding calendar date.
+$p->exec("UPDATE stores SET show_in_revenue=1 WHERE id='cafe'");
+$p->exec("INSERT INTO bills(id,store_id,total,status,payment_method,created_at) VALUES
+ ('prior','cafe',1000,'completed','cash','2026-12-31 16:59:59'),
+ ('first','cafe',10,'completed','cash','2026-12-31 17:00:00'),
+ ('last','cafe',20,'completed','transfer','2027-01-01 16:59:59'),
+ ('after','cafe',2000,'completed','cash','2027-01-01 17:00:00');
+ INSERT INTO cash_vouchers(store_id,voucher_type,amount,include_in_cash_flow,happened_at)
+ VALUES ('cafe','income',5,1,'2027-01-01 23:59:59')");
+$jan = revenue_tn($p,'2027-01-01','2027-01-01','cafe');
+check($jan['totals']['revenue']===30.0 && $jan['totals']['income']===5.0,'UTC sales and local vouchers must match the same Vietnam day');

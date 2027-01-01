@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/vietnam_time.php';
 
 function shift_report_products_schema(PDO $pdo): void
 {
@@ -16,12 +17,8 @@ function shift_report_products(PDO $pdo, string $storeId, string $date, string $
     $result = ['date'=>$date,'items'=>[]];
     if (!$products) return $result;
     // Shift times are local, while bills.created_at is UTC.
-    $local = new DateTimeZone('Asia/Ho_Chi_Minh');
-    $utc = new DateTimeZone('UTC');
-    $start = new DateTimeImmutable($date.' 00:00:00', $local);
-    $startUtc = $start->setTimezone($utc)->format('Y-m-d H:i:s');
-    $endUtc = $start->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s');
-    $closeUtc = (new DateTimeImmutable($closedAt, $local))->setTimezone($utc)->format('Y-m-d H:i:s');
+    [$startUtc,$endUtc] = vn_utc_range($date,$date);
+    $closeUtc = vn_to_utc($closedAt);
     $codes = array_map(fn($product) => strtolower($product['code']),$products);
     $placeholders = implode(',',array_fill(0,count($codes),'?'));
     $query = $pdo->prepare("SELECT LOWER(i.menu_id) AS code,SUM(i.quantity) AS quantity

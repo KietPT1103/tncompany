@@ -62,3 +62,6 @@ expect(count($writes)===1 && count($writes[0]['data'])===1 && str_contains($writ
 expect($dated['2026-12-07']['status']==='synced' && $dated['2026-12-07']['values'][0]===7000.0,'chosen day synced');
 expect(revsheet_sync_month($p,'cart','2026-12',$track,true,'2026-12-31')['days']!==[] && count($writes)===1,'day without data writes nothing');
 echo "PASS revenue Sheet persistence, unique destinations, corrections, retries, errors and close queue\n";
+$p->exec("INSERT INTO bills VALUES ('midnight','cart',NULL,'completed','cash',123,'2026-12-31 17:00:00')");
+$jan = revsheet_load_days($p,'cart','2027-01');
+expect(count($jan)===1 && $jan[0]['date']==='2027-01-01' && $jan[0]['values'][0]===123.0,'Unassigned UTC bills follow the Vietnam month');

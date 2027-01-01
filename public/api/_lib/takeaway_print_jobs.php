@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/vietnam_time.php';
 
 function takeaway_print_ensure_schema(PDO $pdo): void
 {
@@ -33,7 +34,7 @@ function takeaway_print_map(array $row): array
 {
     return ['id'=>$row['id'],'billId'=>$row['bill_id'],'kind'=>$row['kind'],'status'=>$row['status'],
         'document'=>json_decode($row['document_json'],true,512,JSON_THROW_ON_ERROR),
-        'error'=>$row['error']??'','terminalName'=>$row['terminal_name']??'','createdAt'=>$row['created_at']];
+        'error'=>$row['error']??'','terminalName'=>$row['terminal_name']??'','createdAt'=>vn_from_utc($row['created_at'])];
 }
 
 function takeaway_print_has_receipt(PDO $pdo,string $storeId,string $billId): bool
@@ -104,7 +105,7 @@ function takeaway_print_claim(PDO $pdo,string $storeId,string $terminal,array $k
     if(!$kinds) throw new DomainException('Chọn loại máy in trước khi nhận lệnh.');
     // Never automatically replay stale claims: the printer may already have received them.
     $pdo->prepare("UPDATE takeaway_print_jobs SET status='uncertain',error=?,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND status='printing' AND updated_at<?")
-        ->execute(['Mất xác nhận in. Kiểm tra giấy trước khi in lại.',$storeId,date('Y-m-d H:i:s',time()-300)]);
+        ->execute(['Mất xác nhận in. Kiểm tra giấy trước khi in lại.',$storeId,gmdate('Y-m-d H:i:s',time()-300)]);
     $marks=implode(',',array_fill(0,count($kinds),'?'));
     $q=$pdo->prepare("SELECT id FROM takeaway_print_jobs WHERE store_id=? AND status='pending' AND kind IN ($marks) ORDER BY queue_order,id LIMIT 1");
     for($attempt=0;$attempt<5;$attempt++) {

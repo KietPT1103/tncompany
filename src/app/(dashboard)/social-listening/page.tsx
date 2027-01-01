@@ -55,8 +55,8 @@ function getDefaultMonth() {
 function getMonthRange(month: string) {
   if (!month) return { startDate: "", endDate: "" };
   const [year, monthIndex] = month.split("-").map(Number);
-  const start = new Date(year, monthIndex - 1, 1);
-  const end = new Date(year, monthIndex, 0);
+  const start = new Date(Date.UTC(year, monthIndex - 1, 1));
+  const end = new Date(Date.UTC(year, monthIndex, 0));
   const format = (value: Date) => value.toISOString().split("T")[0];
 
   return {

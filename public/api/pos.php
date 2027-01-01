@@ -695,7 +695,7 @@ if ($method === 'GET' && $resource === 'tables') {
     pos_polling_response(array_map(static fn(array $row): array => [
         'id' => (string) $row['id'], 'storeId' => (string) $row['store_id'],
         'name' => (string) $row['name'], 'area' => $row['area'] ?: '', 'active' => true,
-        'order' => strtotime((string) $row['created_at']) ?: 0,
+        'order' => pos_bill_timestamp($row['created_at'])['seconds'] ?? 0,
     ], $statement->fetchAll()));
 }
 
@@ -718,7 +718,7 @@ if ($method === 'GET' && $resource === 'surcharges') {
     pos_polling_response(array_map(static fn(array $row): array => [
         'id' => (string) $row['id'], 'storeId' => (string) $row['store_id'], 'name' => (string) $row['name'],
         'type' => (string) $row['surcharge_type'], 'value' => (float) $row['value'], 'isEnabled' => (bool) $row['is_enabled'],
-        'createdAt' => pos_timestamp($row['created_at']), 'updatedAt' => pos_timestamp($row['updated_at']),
+        'createdAt' => pos_bill_timestamp($row['created_at']), 'updatedAt' => pos_bill_timestamp($row['updated_at']),
     ], $statement->fetchAll()));
 }
 
@@ -786,9 +786,9 @@ if ($method === 'GET' && $resource === 'bills') {
     }
     $businessDates=($_GET['dateBasis'] ?? '')==='business' && !empty(stores_find(db(),$posStoreId)['isTakeAway']);
     if ($businessDates) takeaway_shifts_schema(db());
-    $dateColumn=$businessDates?takeaway_business_date_sql('bills','created_at'):'created_at';
-    if (!empty($_GET['startDate'])) { $where[] = "$dateColumn>=:start_date"; $date=pos_bill_mysql_datetime_utc($_GET['startDate']); $params['start_date'] = $businessDates?substr($date,0,10):$date; }
-    if (!empty($_GET['endDate'])) { $where[] = "$dateColumn<=:end_date"; $date=pos_bill_mysql_datetime_utc($_GET['endDate']); $params['end_date'] = $businessDates?substr($date,0,10):$date; }
+    $dateColumn=$businessDates?takeaway_business_date_sql('bills','created_at',db()):'created_at';
+    if (!empty($_GET['startDate'])) { $where[] = "$dateColumn>=:start_date"; $params['start_date'] = $businessDates ? substr(pos_mysql_datetime($_GET['startDate']),0,10) : pos_bill_mysql_datetime_utc($_GET['startDate']); }
+    if (!empty($_GET['endDate'])) { $where[] = "$dateColumn<=:end_date"; $params['end_date'] = $businessDates ? substr(pos_mysql_datetime($_GET['endDate']),0,10) : pos_bill_mysql_datetime_utc($_GET['endDate']); }
     $limit = pos_limit($_GET['limit'] ?? 100);
     $offset = pos_offset($_GET['offset'] ?? 0);
     $statement = db()->prepare('SELECT * FROM bills WHERE ' . implode(' AND ', $where) . " ORDER BY created_at DESC, id DESC LIMIT $limit OFFSET $offset");
@@ -1046,7 +1046,7 @@ if ($method === 'GET' && $resource === 'vouchers') {
     }
     $businessDates=($_GET['dateBasis'] ?? '')==='business' && !empty(stores_find(db(),$posStoreId)['isTakeAway']);
     if ($businessDates) takeaway_shifts_schema(db());
-    $dateColumn=$businessDates?takeaway_business_date_sql('voucher','happened_at'):'voucher.happened_at';
+    $dateColumn=$businessDates?takeaway_business_date_sql('voucher','happened_at',db()):'voucher.happened_at';
     if (!empty($_GET['startDate'])) { $where[] = "$dateColumn>=:start_date"; $date=pos_mysql_datetime($_GET['startDate']); $params['start_date'] = $businessDates?substr($date,0,10):$date; }
     if (!empty($_GET['endDate'])) { $where[] = "$dateColumn<=:end_date"; $date=pos_mysql_datetime($_GET['endDate']); $params['end_date'] = $businessDates?substr($date,0,10):$date; }
     $limit = pos_limit($_GET['limit'] ?? 500, 500);
@@ -1440,7 +1440,7 @@ if ($method === 'GET' && $resource === 'live-orders') {
     $ids=array_map(static fn(array $row):string=>(string)$row['id'],$rows); $items=[];
     if($ids!==[]){$p=implode(',',array_fill(0,count($ids),'?'));$s=db()->prepare("SELECT * FROM live_order_items WHERE live_order_id IN ($p) ORDER BY id");$s->execute($ids);foreach($s->fetchAll() as $item)$items[(string)$item['live_order_id']][]=['menuId'=>(string)$item['menu_id'],'name'=>(string)$item['name'],'price'=>(float)$item['price'],'quantity'=>(float)$item['quantity'],'note'=>$item['note']?:'','category'=>$item['category']?:''];}
     pos_polling_response(array_map(static function (array $row) use ($items): array {
-        $order = ['id'=>(string)$row['id'],'storeId'=>(string)$row['store_id'],'orderKey'=>(string)$row['order_key'],'tableNumber'=>(string)$row['order_key'],'status'=>(string)$row['status'],'items'=>$items[(string)$row['id']]??[],'createdAt'=>pos_timestamp($row['created_at']),'updatedAt'=>pos_timestamp($row['updated_at'])];
+        $order = ['id'=>(string)$row['id'],'storeId'=>(string)$row['store_id'],'orderKey'=>(string)$row['order_key'],'tableNumber'=>(string)$row['order_key'],'status'=>(string)$row['status'],'items'=>$items[(string)$row['id']]??[],'createdAt'=>pos_bill_timestamp($row['created_at']),'updatedAt'=>pos_bill_timestamp($row['updated_at'])];
         if (isset($row['disco_gifts'])) $order['discoGifts'] = json_decode($row['disco_gifts'], true) ?: [];
         return $order;
     }, $rows));

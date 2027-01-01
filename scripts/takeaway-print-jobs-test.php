@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Asia/Ho_Chi_Minh');
 require_once __DIR__.'/../public/api/_lib/stores.php';
 require_once __DIR__.'/../public/api/_lib/takeaway_print_jobs.php';
 function check(bool $ok,string $message): void { if(!$ok) throw new RuntimeException($message); }
@@ -23,6 +24,7 @@ check(count(takeaway_print_list($pdo,'other'))===0,'store isolation');
 $first=takeaway_print_claim($pdo,'cart','PC',['receipt']);
 check($first['item']['kind']==='receipt','kind routing');
 check(takeaway_print_claim($pdo,'cart','PC2',['receipt'])['item']===null,'exclusive claim');
+check($pdo->query("SELECT status FROM takeaway_print_jobs WHERE kind='receipt' AND store_id='cart'")->fetchColumn()==='printing','Fresh claims must not expire due to UTC offset');
 rejects(fn()=>takeaway_print_finish($pdo,'other',$first['item']['id'],$first['claimToken'],'printed',''));
 rejects(fn()=>takeaway_print_finish($pdo,'cart',$first['item']['id'],'wrong','printed',''));
 takeaway_print_finish($pdo,'cart',$first['item']['id'],$first['claimToken'],'printed','');

@@ -15,7 +15,7 @@ $pdo->exec("CREATE TABLE bills (id TEXT PRIMARY KEY,store_id TEXT,shift_id TEXT,
 $pdo->exec("CREATE TABLE cash_vouchers (id TEXT PRIMARY KEY,store_id TEXT,shift_id TEXT,amount REAL,voucher_type TEXT,include_in_cash_flow INTEGER,cancelled_at TEXT,happened_at TEXT)");
 $pdo->exec("CREATE TABLE cashier_shift_corrections (id INTEGER PRIMARY KEY AUTOINCREMENT,store_id TEXT,shift_id TEXT,actor_id TEXT,actor_name TEXT,reason TEXT,before_json TEXT,after_json TEXT,transfers_json TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
 $pdo->exec("INSERT INTO cashier_shifts (id,store_id,cashier_uid,cashier_name,shift_type,status,opened_at,closed_at,opening_cash,closing_cash) VALUES ('wrong','cafe','cashier2','Cashier2','shift_2','closed','2026-10-21 17:43:26','2026-10-22 16:48:21',100,500),('correct','cafe','cashier3','Cashier3','shift_3','closed','2026-10-21 17:04:00','2026-10-21 23:00:00',100,300),('other','restaurant','cashier4','Other','shift_3','closed','2026-10-21 17:00:00','2026-10-21 23:00:00',0,0)");
-$pdo->exec("INSERT INTO bills VALUES ('yesterday','cafe','wrong','original','T01',200,'completed','cash','2026-10-21 20:00:00'),('today','cafe','wrong','original','T02',300,'completed','transfer','2026-10-22 14:00:00'),('cancelled','cafe','wrong','original','T03',50,'cancelled','cash','2026-10-22 14:10:00')");
+$pdo->exec("INSERT INTO bills VALUES ('yesterday','cafe','wrong','original','T01',200,'completed','cash','2026-10-21 13:00:00'),('today','cafe','wrong','original','T02',300,'completed','transfer','2026-10-22 07:00:00'),('cancelled','cafe','wrong','original','T03',50,'cancelled','cash','2026-10-22 07:10:00')");
 $pdo->exec("INSERT INTO cash_vouchers VALUES ('income','cafe','wrong',20,'income',1,NULL,'2026-10-22 14:00:00'),('excluded','cafe','wrong',999,'expense',0,NULL,'2026-10-22 14:00:00'),('void','cafe','wrong',999,'expense',1,'2026-10-22 14:01:00','2026-10-22 14:00:00')");
 $admin=['id'=>'admin1','role'=>'admin','display_name'=>'Admin'];
 $review=shift_management_review($pdo,'cafe','wrong');
@@ -93,8 +93,9 @@ check($pdo->query("SELECT opened_at FROM cashier_shifts WHERE id='transfer-sourc
 echo "PASS: active transfer day/order correction guards, rollback, same-day correction and cancelled exclusion\n";
 
 // Unassigned invoices may be explicitly assigned outside a closed shift's hours.
-$pdo->exec("INSERT INTO bills VALUES ('late','cafe',NULL,'original','T01',309000,'completed','cash','2026-10-29 22:30:44'),('empty','cafe','','original','T02',100,'completed','transfer','2026-10-29 22:31:00'),('foreign','restaurant',NULL,'original','T03',50,'completed','cash','2026-10-29 22:32:00')");
+$pdo->exec("INSERT INTO bills VALUES ('late','cafe',NULL,'original','T01',309000,'completed','cash','2026-10-29 15:30:44'),('empty','cafe','','original','T02',100,'completed','transfer','2026-10-29 15:31:00'),('foreign','restaurant',NULL,'original','T03',50,'completed','cash','2026-10-29 15:32:00')");
 $unassigned=shift_management_unassigned($pdo,'cafe','2026-10-29');
+check($unassigned[0]['created_at']==='2026-10-29 22:30:44','The shift editor must display local sale times');
 check(array_column($unassigned,'id')===['late','empty'],'Unassigned lookup must include NULL/empty and exclude other stores');
 $assign=['id'=>'correct','billIds'=>['late','empty'],'reason'=>'Late customers after close','reviewed'=>true];
 rejects(fn()=>shift_management_assign($pdo,'cafe',['role'=>'user'],$assign),403);
@@ -116,7 +117,7 @@ check($result['movedBills']===2 && (float)$after['total_sales']===309300.0,'Assi
 check($before['closed_at']===$after['closed_at'] && (float)$after['closing_cash']===(float)$before['closing_cash']+309000,'Assignment must add only completed cash bills to closing cash');
 check((float)$after['closing_cash']-(float)$after['expected_closing_cash']===(float)$before['closing_cash']-(float)$before['expected_closing_cash'],'Assignment changed closed shift difference');
 $bill=$pdo->query("SELECT * FROM bills WHERE id='late'")->fetch();
-check($bill['shift_id']==='correct' && $bill['cashier_id']==='original' && $bill['created_at']==='2026-10-29 22:30:44','Assignment changed invoice provenance');
+check($bill['shift_id']==='correct' && $bill['cashier_id']==='original' && $bill['created_at']==='2026-10-29 15:30:44','Assignment changed invoice provenance');
 $audit=$pdo->query('SELECT * FROM cashier_shift_corrections ORDER BY id DESC LIMIT 1')->fetch();
 check($audit['reason']===$assign['reason'] && count(json_decode($audit['transfers_json'],true))===2,'Assignment audit missing');
 rejects(fn()=>shift_management_assign($pdo,'cafe',$admin,$assign),409);
@@ -125,7 +126,7 @@ echo "PASS: unassigned lookup, arbitrary closed target, authorization, conflicts
 
 // Adding a missing cash bill preserves the counted surplus, including across repeated assignments.
 $pdo->exec("INSERT INTO cashier_shifts (id,store_id,status,opened_at,closed_at,opening_cash,closing_cash,expected_closing_cash) VALUES ('surplus','cafe','closed','2026-10-29 08:00:00','2026-10-29 16:00:00',10000,10040,10000),('open-target','cafe','open','2026-10-29 08:00:00',NULL,10000,NULL,10000)");
-$pdo->exec("INSERT INTO bills VALUES ('extra-cash','cafe',NULL,'original','T01',60,'completed','cash','2026-10-29 17:00:00'),('extra-transfer','cafe',NULL,'original','T01',90,'completed','transfer','2026-10-29 17:00:00'),('extra-void','cafe',NULL,'original','T01',80,'cancelled','cash','2026-10-29 17:00:00'),('repeat-cash','cafe',NULL,'original','T01',20,'completed','cash','2026-10-29 17:00:00'),('open-cash','cafe',NULL,'original','T01',60,'completed','cash','2026-10-29 17:00:00')");
+$pdo->exec("INSERT INTO bills VALUES ('extra-cash','cafe',NULL,'original','T01',60,'completed','cash','2026-10-29 10:00:00'),('extra-transfer','cafe',NULL,'original','T01',90,'completed','transfer','2026-10-29 10:00:00'),('extra-void','cafe',NULL,'original','T01',80,'cancelled','cash','2026-10-29 10:00:00'),('repeat-cash','cafe',NULL,'original','T01',20,'completed','cash','2026-10-29 10:00:00'),('open-cash','cafe',NULL,'original','T01',60,'completed','cash','2026-10-29 10:00:00')");
 shift_management_assign($pdo,'cafe',$admin,array_replace($assign,['id'=>'surplus','billIds'=>['extra-cash','extra-transfer','extra-void']]));
 $surplus=shift_management_find($pdo,'cafe','surplus');
 check((float)$surplus['closing_cash']===10100.0 && (float)$surplus['expected_closing_cash']===10060.0,'10040 closing plus 60 cash must become 10100 with surplus 40');

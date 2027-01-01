@@ -1,5 +1,6 @@
 "use client";
 
+import { businessDate } from "@/lib/shiftDay";
 import { useEffect, useState, useMemo } from "react";
 import { getReports, reportDateToDate, Report } from "@/services/reportService";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -41,7 +42,7 @@ export default function CashFlowPage() {
   // Print State
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [printScope, setPrintScope] = useState<PrintScope>("ALL");
-  const printDate = useMemo(() => new Date().toISOString().split("T")[0], []);
+  const printDate = useMemo(() => businessDate(), []);
 
   // Custom Date Range State
   const [customStartDate, setCustomStartDate] = useState("");
@@ -108,7 +109,7 @@ export default function CashFlowPage() {
 
       // Filter cho phạm vi được chọn
       if (isCustomScope) {
-        const rDate = date.toISOString().split("T")[0];
+        const rDate = businessDate(date);
         if (customStartDate && rDate < customStartDate) return;
         if (customEndDate && rDate > customEndDate) return;
       } else if (isMonthScope) {

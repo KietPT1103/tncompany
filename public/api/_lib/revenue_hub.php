@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+require_once __DIR__.'/vietnam_time.php';
 
 function revenue_dates(string $from, string $to): array
 {
@@ -51,6 +52,7 @@ function revenue_tn(PDO $pdo, string $from, string $to, string $store): array
         $days[$key] = ['date' => $key, 'totals' => revenue_empty(), 'shifts' => $shifts];
     }
     $params = [$start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s')];
+    $billDay = vn_sql_day($pdo, 'b.created_at');
     $filter = 'b.created_at>=? AND b.created_at<?';
     if ($store === 'all') {
         $ids = array_column($stores, 'id');
@@ -60,6 +62,8 @@ function revenue_tn(PDO $pdo, string $from, string $to, string $store): array
         $filter .= ' AND b.store_id=?';
         $params[] = $store;
     }
+    $billParams = $params;
+    [$billParams[0], $billParams[1]] = vn_utc_range($from, $to);
     $shift = "COALESCE(s.shift_type,'unassigned')";
     $sessionsExist=$pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='sqlite'
         ? (bool)$pdo->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='takeaway_shift_sessions'")->fetchColumn()
@@ -82,26 +86,26 @@ function revenue_tn(PDO $pdo, string $from, string $to, string $store): array
         $days[$row['day']]['openedShifts'][] = $row['shift_type'];
         $days[$row['day']]['shifts'][$row['shift_type']] ??= revenue_empty();
     }
-    $statement = $pdo->prepare("SELECT DATE(b.created_at) AS day,$shift AS shift_type,
+    $statement = $pdo->prepare("SELECT $billDay AS day,$shift AS shift_type,
         SUM(b.total) AS revenue,COUNT(*) AS bills,
         SUM(CASE WHEN b.payment_method='transfer' THEN b.total ELSE 0 END) AS transfer,
         SUM(CASE WHEN b.payment_method='transfer' THEN 0 ELSE b.total END) AS cash
-        FROM bills b $join WHERE $filter AND b.status='completed' GROUP BY DATE(b.created_at),$shift");
-    $statement->execute($params);
+        FROM bills b $join WHERE $filter AND b.status='completed' GROUP BY $billDay,$shift");
+    $statement->execute($billParams);
     foreach ($statement->fetchAll() as $row) {
         $days[$row['day']]['shifts'][$row['shift_type']] ??= revenue_empty();
         foreach (['revenue', 'bills', 'transfer', 'cash'] as $key) {
             $days[$row['day']]['shifts'][$row['shift_type']][$key] += (float)$row[$key];
         }
     }
-    $statement = $pdo->prepare("SELECT DATE(b.created_at) AS day,$shift AS shift_type,c.name AS category,
+    $statement = $pdo->prepare("SELECT $billDay AS day,$shift AS shift_type,c.name AS category,
         c.counts_as_cup AS category_cup,i.counts_as_cup,SUM(i.quantity) AS quantity
         FROM bill_items i JOIN bills b ON b.id=i.bill_id $join
         LEFT JOIN products p ON p.product_code=i.menu_id AND p.store_id=b.store_id
         LEFT JOIN categories c ON c.id=p.category_id
         WHERE $filter AND b.status='completed' AND i.quantity>0
-        GROUP BY DATE(b.created_at),$shift,c.name,c.counts_as_cup,i.counts_as_cup");
-    $statement->execute($params);
+        GROUP BY $billDay,$shift,c.name,c.counts_as_cup,i.counts_as_cup");
+    $statement->execute($billParams);
     foreach ($statement->fetchAll() as $row) {
         $name = revenue_category((string)($row['category'] ?? ''));
         $bakery = $name === 'banh';
@@ -138,7 +142,7 @@ function revenue_tn(PDO $pdo, string $from, string $to, string $store): array
             LEFT JOIN categories c ON c.id=p.category_id
             WHERE $filter AND b.store_id='farm' AND b.status='completed' AND i.quantity>0
             GROUP BY i.menu_id,i.name,c.name ORDER BY i.name");
-        $statement->execute($params);
+        $statement->execute($billParams);
         foreach ($statement->fetchAll() as $row) {
             // Historical bills retain names even when their product/category link changes.
             $category = preg_replace('/\p{M}+/u', '', revenue_category((string)($row['category'] ?? '')));

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/vietnam_time.php';
 
 require_once __DIR__ . "/cash_transfers.php";
 
@@ -71,6 +72,8 @@ function shift_management_review(PDO $pdo, string $storeId, string $id, bool $lo
     $s = $pdo->prepare('SELECT id,store_id,shift_id,table_number,total,status,payment_method,created_at FROM bills WHERE shift_id=? ORDER BY id' . ($lock ? shift_lock_suffix($pdo) : ''));
     $s->execute([$id]);
     $bills = $s->fetchAll();
+    // The editor compares each sale against local shift opening and closing times.
+    foreach ($bills as $index=>$bill) $bills[$index]['created_at']=vn_from_utc($bill['created_at']);
     $s = $pdo->prepare('SELECT id,store_id,shift_id,amount,voucher_type,include_in_cash_flow,cancelled_at,happened_at FROM cash_vouchers WHERE shift_id=? ORDER BY id' . ($lock ? shift_lock_suffix($pdo) : ''));
     $s->execute([$id]);
     $vouchers = $s->fetchAll();
@@ -254,8 +257,10 @@ function shift_management_unassigned(PDO $pdo, string $storeId, string $day): ar
     $start = shift_management_datetime($day . ' 00:00:00');
     $end = (new DateTimeImmutable($start))->modify('+1 day')->format('Y-m-d H:i:s');
     $s = $pdo->prepare("SELECT id,table_number,total,status,payment_method,created_at FROM bills WHERE store_id=? AND (shift_id IS NULL OR shift_id='') AND created_at>=? AND created_at<? ORDER BY created_at,id");
-    $s->execute([$storeId,$start,$end]);
-    return $s->fetchAll();
+    $s->execute([$storeId,vn_to_utc($start),vn_to_utc($end)]);
+    $bills = $s->fetchAll();
+    foreach ($bills as $index=>$bill) $bills[$index]['created_at']=vn_from_utc($bill['created_at']);
+    return $bills;
 }
 
 function shift_management_assign(PDO $pdo, string $storeId, array $user, array $input): array

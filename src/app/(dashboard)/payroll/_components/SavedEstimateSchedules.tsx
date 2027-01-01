@@ -13,7 +13,7 @@ import { deleteSavedEstimateSchedules, getSavedEstimateSchedules, type SavedEsti
 const dateLabel = (date?: string) => date ? date.split('-').reverse().join('/') : '—';
 const moneyLabel = (value: number) => `${(Math.ceil(value / 1000) * 1000).toLocaleString('vi-VN')} đ`;
 const savedAtLabel = (value: string) => {
-  const date = new Date(value.includes('T') ? value : `${value.replace(' ', 'T')}+07:00`);
+  const date = new Date(value.includes('T') ? value : `${value.replace(' ', 'T')}Z`);
   return Number.isFinite(date.getTime()) ? date.toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh',dateStyle:'short',timeStyle:'short'}) : '—';
 };
 const outline = 'rounded-md border-slate-200 hover:border-[#064E3B] focus-visible:border-[#064E3B] focus-visible:ring-0 focus-visible:ring-offset-0';

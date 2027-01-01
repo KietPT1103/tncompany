@@ -1,3 +1,5 @@
+import { businessDate } from "@/lib/shiftDay";
+import { formatVietnamDateTime } from "@/lib/vietnamDateTime";
 import InternalInvoiceImportPreview from "./InternalInvoiceImportPreview";
 import { previewInternalInvoiceImport, type InternalImportPreviewRow } from "@/services/invoiceEntryService";
 import InternalInvoiceWarehouse from "./InternalInvoiceWarehouse";
@@ -299,8 +301,8 @@ function buildExportRows(entries: InvoiceEntry[], scopeLabel: string) {
       "Ghi chú": index === 0 ? entry.note || "" : "",
       "Minh chứng": index === 0 ? evidenceUrls : "",
       "Người tạo": index === 0 ? entry.createdBy || "" : "",
-      "Tạo lúc": index === 0 ? entry.createdAt : "",
-      "Cập nhật lúc": index === 0 ? entry.updatedAt : "",
+      "Tạo lúc": index === 0 ? formatVietnamDateTime(entry.createdAt) : "",
+      "Cập nhật lúc": index === 0 ? formatVietnamDateTime(entry.updatedAt) : "",
     }));
   });
 }
@@ -391,8 +393,8 @@ function buildExportWorkbookData(entries: InvoiceEntry[], scopeLabel: string) {
       row["Ghi chu"] = index === 0 ? entry.note || "" : "";
       row["Minh chung"] = index === 0 ? evidenceUrls.join("\n") : "";
       row["Nguoi tao"] = index === 0 ? entry.createdBy || "" : "";
-      row["Tao luc"] = index === 0 ? entry.createdAt : "";
-      row["Cap nhat luc"] = index === 0 ? entry.updatedAt : "";
+      row["Tao luc"] = index === 0 ? formatVietnamDateTime(entry.createdAt) : "";
+      row["Cap nhat luc"] = index === 0 ? formatVietnamDateTime(entry.updatedAt) : "";
 
       if (index === 0) {
         evidenceLinkHeaders.forEach((header, evidenceIndex) => {
@@ -864,7 +866,7 @@ export default function InvoiceAdminPage({
     XLSX.utils.book_append_sheet(workbook, worksheet, "HoaDon");
     XLSX.writeFile(
       workbook,
-      `hoa-don-${scope}-${fileLabel}-${new Date().toISOString().slice(0, 10)}.xlsx`
+      `hoa-don-${scope}-${fileLabel}-${businessDate()}.xlsx`
     );
   };
 

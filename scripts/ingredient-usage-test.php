@@ -47,7 +47,7 @@ check(ingredient_usage_report('cafe','2026-10-19','2026-10-19')['totalSoldQuanti
 check(function_exists('ingredient_usage_pending_bills'), 'Historical backfill batching is missing');
 $batch = ingredient_usage_pending_bills('restaurant','2026-10-17','2026-10-18','',1);
 check($batch['ids'] === ['b3'] && $batch['nextCursor'] === null, 'Pending backfill respects store and excludes saved/cancelled bills');
-$pdo->exec("INSERT INTO bills VALUES('b5','restaurant','completed','2026-10-18 23:59:59')");
+$pdo->exec("INSERT INTO bills VALUES('b5','restaurant','completed','2026-10-18 16:59:59')");
 $pdo->exec("INSERT INTO bill_items VALUES('b5','CF','Coffee',2)");
 $batch = ingredient_usage_pending_bills('restaurant','2026-10-18','2026-10-18','',1);
 check($batch['ids'] === ['b3'] && $batch['nextCursor'] === 'b3', 'Backfill paginates instead of dropping old sales');

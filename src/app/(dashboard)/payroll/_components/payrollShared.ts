@@ -1,3 +1,5 @@
+import { businessDate } from "@/lib/shiftDay";
+import { formatVietnamDate } from "@/lib/vietnamDateTime";
 import type { StoreType } from "@/context/StoreContext";
 import { PayrollEntry } from "@/services/payrolls";
 import type { RoleStartTimeSetting } from "@/services/roleStartTimes";
@@ -58,6 +60,7 @@ export function formatHours(value: number | undefined) {
 
 export function formatTimestampDate(value: any) {
   if (!value) return "Vừa tạo";
+  if (typeof value === "string") return formatVietnamDate(value);
   if (typeof value?.toDate === "function") {
     return value.toDate().toLocaleDateString("vi-VN");
   }
@@ -103,7 +106,7 @@ function getShiftDateKey(shift: NonNullable<PayrollEntry["shifts"]>[number]) {
   if (!shift?.inTime) return "";
   const date = new Date(shift.inTime);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toISOString().slice(0, 10);
+  return businessDate(date);
 }
 
 function parseShiftDate(value?: string) {

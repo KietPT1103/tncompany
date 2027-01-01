@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVietnamDateTime } from "@/lib/vietnamDateTime";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -185,7 +186,7 @@ function MachineCard({ machine }: { machine: ActivityMachine }) {
               </div>
             </div>
             <div className="mt-1 text-xs text-slate-500">
-              {machine.lastSeenAt ? `Lần cuối: ${formatDateTime(machine.lastSeenAt)}` : "Chưa có log"}
+              {machine.lastSeenAt ? `Lần cuối: ${formatVietnamDateTime(machine.lastSeenAt)}` : "Chưa có log"}
             </div>
           </div>
           <span

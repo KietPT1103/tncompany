@@ -1,4 +1,5 @@
 "use client";
+import { businessDate } from "@/lib/shiftDay";
 import { normalizeSearchText as adminSearchText } from "@/lib/utils";
 
 import {
@@ -2266,7 +2267,7 @@ export default function PayrollDetail({
     : null;
 
   function handleExportPayrollExcel() {
-    const exportDate = new Date().toISOString().slice(0, 10);
+    const exportDate = businessDate();
     const workbook = XLSX.utils.book_new();
 
     const summaryRows = filteredEntries.map((entry) => {
