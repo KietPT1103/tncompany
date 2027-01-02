@@ -899,7 +899,7 @@ export default function PayrollDetail({
   onBack: () => void;
   onEmployeesChanged?: () => void;
 }) {
-  const { storeId } = useStore();
+  const { storeId, storeName } = useStore();
 
   const roleGroups = useMemo(() => getRoleGroupsForStore(storeId), [storeId]);
 
@@ -4285,6 +4285,7 @@ export default function PayrollDetail({
       />
 
       <ShiftDetailModal
+        storeName={storeName}
         isOpen={shiftModalOpen}
         onClose={() => setShiftModalOpen(false)}
         onSave={handleSaveShifts}

@@ -20,6 +20,7 @@ import { Toast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
 import type { RoleStartTimeSetting } from "@/services/roleStartTimes";
 import { calculateShiftLateMinutes } from "../payroll/_components/payrollShared";
+import { ShiftRateField, hasShiftRatePresets } from "./ShiftRateField";
 import { createPortal } from "react-dom";
 
 // Helper constants for 24h time picker can be removed or kept if we switch back,
@@ -44,6 +45,7 @@ interface ShiftDetailModalProps {
   employeeName: string;
   employeeId: string;
   initialShifts: Shift[];
+  storeName?: string;
   defaultHourlyRate?: number;
   canOverrideHourlyRate?: boolean;
   scheduledStartTimes?: Partial<RoleStartTimeSetting>;
@@ -171,11 +173,13 @@ export default function ShiftDetailModal({
   employeeName,
   employeeId,
   initialShifts,
+  storeName = "",
   defaultHourlyRate = 0,
   canOverrideHourlyRate = true,
   scheduledStartTimes,
 }: ShiftDetailModalProps) {
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const showRatePresets = hasShiftRatePresets(storeName);
   const captureRef = useRef<HTMLDivElement>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [captureNotice, setCaptureNotice] = useState<{
@@ -981,23 +985,15 @@ export default function ShiftDetailModal({
                           <div className="font-semibold tabular-nums text-slate-900">
                             {hours.toFixed(2)}h
                           </div>
-                          {canOverrideHourlyRate ? (
-                          <label className="mt-2 block">
-                            <span className="text-[11px] font-medium text-slate-500">Đơn giá riêng</span>
-                            <div className="mt-1 flex items-center gap-1">
-                              <input
-                                type="number"
-                                min="0"
-                                step="1000"
-                                value={shift.hourlyRateOverride ?? ""}
-                                placeholder={defaultHourlyRate ? String(defaultHourlyRate) : "Mặc định"}
-                                onChange={(event) => handleHourlyRateOverrideChange(shift.id, event.target.value)}
-                                className="h-8 w-[105px] rounded-md border border-slate-300 bg-white px-2 text-right text-xs tabular-nums outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
-                              />
-                              <span className="text-[11px] text-slate-500">đ/h</span>
-                            </div>
-                          </label>
-                          ) : null}
+                          {canOverrideHourlyRate && (
+                            <ShiftRateField
+                              compact
+                              showPresets={showRatePresets}
+                              value={shift.hourlyRateOverride}
+                              defaultRate={defaultHourlyRate}
+                              onChange={value => handleHourlyRateOverrideChange(shift.id, value)}
+                            />
+                          )}
                           {lateMinutes > 0 ? (
                             <div className="mt-1 text-xs font-medium text-amber-700">
                               Trễ {lateMinutes} phút
@@ -1126,24 +1122,14 @@ export default function ShiftDetailModal({
                       </label>
                     </div>
 
-                    {canOverrideHourlyRate ? (
-                    <label className="mt-3 block rounded-md bg-slate-50 p-2.5">
-                      <span className="text-xs font-medium text-slate-600">Đơn giá riêng của ca</span>
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <input
-                          type="number"
-                          min="0"
-                          step="1000"
-                          value={shift.hourlyRateOverride ?? ""}
-                          placeholder={defaultHourlyRate ? String(defaultHourlyRate) : "Dùng mức mặc định"}
-                          onChange={(event) => handleHourlyRateOverrideChange(shift.id, event.target.value)}
-                          className="h-10 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 text-right text-sm tabular-nums outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
-                        />
-                        <span className="shrink-0 text-sm text-slate-500">đ/giờ</span>
-                      </div>
-                      <span className="mt-1 block text-[11px] text-slate-500">Để trống để dùng mức mặc định{defaultHourlyRate ? ` ${defaultHourlyRate.toLocaleString("vi-VN")} đ/giờ` : ""}.</span>
-                    </label>
-                    ) : null}
+                    {canOverrideHourlyRate && (
+                      <ShiftRateField
+                        showPresets={showRatePresets}
+                        value={shift.hourlyRateOverride}
+                        defaultRate={defaultHourlyRate}
+                        onChange={value => handleHourlyRateOverrideChange(shift.id, value)}
+                      />
+                    )}
 
                     <div className="mt-3 flex min-h-11 items-center justify-between gap-3 border-t border-slate-200 pt-2.5">
                       <div className="text-sm">

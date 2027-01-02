@@ -232,7 +232,7 @@ export default function TimesheetPage() {
     useState<EmployeeSummary | null>(null);
   const [successMessage, setSuccessMessage] = useState("");
 
-  const { storeId } = useStore();
+  const { storeId, storeName } = useStore();
   const roleGroups = useMemo(() => getRoleGroupsForStore(storeId), [storeId]);
   const defaultRole = useMemo(() => getDefaultRoleForStore(storeId), [storeId]);
   const roleOptions = useMemo<readonly SelectBoxOption<string>[]>(
@@ -2150,6 +2150,7 @@ export default function TimesheetPage() {
 
       {selectedEmpIndex !== null && summaryData[selectedEmpIndex] ? (
         <ShiftDetailModal
+          storeName={storeName}
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
           onSave={handleSaveShifts}
